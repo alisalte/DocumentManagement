@@ -32,7 +32,7 @@ export function DocumentPage() {
   const queryClient = useQueryClient();
   const [notice, setNotice] = useState<string | null>((location.state as { notice?: string } | null)?.notice ?? null);
   const [error, setError] = useState<string | null>(null);
-  const [dialog, setDialog] = useState<'edit' | 'metadata' | 'version' | 'delete' | null>(null);
+  const [dialog, setDialog] = useState<'edit' | 'metadata' | 'version' | 'delete' | 'indicator' | null>(null);
   const [aclOpen, setAclOpen] = useState(false);
   const [moreMenu, setMoreMenu] = useState<HTMLElement | null>(null);
   // Null: the viewer shows what a plain reader gets; a version row can point it elsewhere.
@@ -134,10 +134,30 @@ export function DocumentPage() {
                     </span>
                   )}
                 </div>
+                {doc.indicatorNumber && (
+                  <p className="mt-1.5 text-sm text-ink-800">
+                    {t.indicatorNumber}:{' '}
+                    <span dir="ltr" className="font-mono font-semibold">
+                      {doc.indicatorNumber}
+                    </span>
+                    {doc.indicatorRegisteredAt && (
+                      <span className="text-xs text-paper-500">
+                        {' '}
+                        · {formatDateTime(doc.indicatorRegisteredAt)}
+                        {!doc.indicatorRegisteredBy && <> · {t.indicatorRegisteredBySystem}</>}
+                      </span>
+                    )}
+                  </p>
+                )}
               </div>
             </div>
 
             <div className="flex flex-wrap items-center gap-2">
+              {can(doc, 'DOCUMENT_REGISTER_INDICATOR') && !doc.indicatorNumber && (
+                <Button variant="outline" onClick={() => setDialog('indicator')}>
+                  {t.registerIndicator}
+                </Button>
+              )}
               {can(doc, 'DOCUMENT_DOWNLOAD') && (
                 <Button onClick={() => download(null)}>
                   <DownloadIcon />
@@ -313,6 +333,13 @@ export function DocumentPage() {
           baseVersionId={doc.currentVersionId}
           onClose={() => setDialog(null)}
           onSaved={() => refresh(t.versionAdded)}
+        />
+      )}
+      {dialog === 'indicator' && (
+        <RegisterIndicatorDialog
+          documentId={doc.id}
+          onClose={() => setDialog(null)}
+          onRegistered={(number) => refresh(`${t.indicatorRegistered} ${number}`)}
         />
       )}
       {dialog === 'delete' && (
@@ -759,5 +786,43 @@ function DownloadIcon() {
     <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth={1.8} aria-hidden>
       <path strokeLinecap="round" strokeLinejoin="round" d="M3 16.5v2.25A2.25 2.25 0 0 0 5.25 21h13.5A2.25 2.25 0 0 0 21 18.75V16.5M16.5 12 12 16.5m0 0L7.5 12m4.5 4.5V3" />
     </svg>
+  );
+}
+
+function RegisterIndicatorDialog({
+  documentId,
+  onClose,
+  onRegistered,
+}: {
+  documentId: string;
+  onClose: () => void;
+  onRegistered: (number: string) => void;
+}) {
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+
+  const register = async () => {
+    setBusy(true);
+    setError(null);
+    try {
+      const { number } = await api.registerIndicator(documentId);
+      onRegistered(number);
+    } catch (caught) {
+      setError(describeError(caught));
+      setBusy(false);
+    }
+  };
+
+  return (
+    <FormDialog
+      title={t.registerIndicator}
+      busy={busy}
+      error={error}
+      onClose={onClose}
+      onSubmit={register}
+      submitLabel={t.registerIndicator}
+    >
+      <p className="text-sm text-ink-800">{t.registerIndicatorConfirm}</p>
+    </FormDialog>
   );
 }

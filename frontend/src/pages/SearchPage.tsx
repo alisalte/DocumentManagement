@@ -247,6 +247,11 @@ function HitRow({ hit, categoryName }: { hit: SearchHit; categoryName: string | 
       <div className="min-w-0 flex-1 space-y-1">
         <div className="flex flex-wrap items-center gap-2">
           <span className="break-words text-sm font-semibold text-ink-900 group-hover:text-ink-700">{hit.title}</span>
+          {hit.indicatorNumber && (
+            <span title={t.indicatorNumber} dir="ltr" className="font-mono text-xs text-ink-700">
+              {hit.indicatorNumber}
+            </span>
+          )}
           {hit.label && <Chip label={hit.label} variant="outlined" dir="ltr" />}
           {!hit.isEffective && hit.isCurrent && <Chip size="small" label={t.draftVersion} />}
           {!hit.isEffective && !hit.isCurrent && <Chip size="small" variant="outlined" label={t.olderVersion} />}

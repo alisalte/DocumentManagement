@@ -243,6 +243,7 @@ public static class DocumentEndpoints
                 int? page,
                 int? pageSize,
                 int? fiscalYear,
+                string? indicatorNumber,
                 IDispatcher dispatcher,
                 CancellationToken ct) =>
             {
@@ -253,7 +254,8 @@ public static class DocumentEndpoints
                     tagId,
                     page,
                     pageSize,
-                    fiscalYear);
+                    fiscalYear,
+                    indicatorNumber);
 
                 return (await dispatcher.QueryAsync(query, ct)).ToHttpResult();
             })
@@ -314,6 +316,10 @@ public static class DocumentEndpoints
                 CancellationToken ct) =>
                 (await dispatcher.SendAsync(new SetDocumentTagsCommand(id, request.Tags), ct)).ToHttpResult())
             .WithSummary("Replace the document's tags.");
+
+        documents.MapPost("/{id:guid}/indicator", async (Guid id, IDispatcher dispatcher, CancellationToken ct) =>
+                (await dispatcher.SendAsync(new RegisterIndicatorCommand(id), ct)).ToHttpResult(number => Results.Ok(new { number })))
+            .WithSummary("Register the document in the indicator (DOCUMENT_REGISTER_INDICATOR). The number never changes afterwards.");
 
         documents.MapPut("/{id:guid}/watermark", async (
                 Guid id,
@@ -518,6 +524,20 @@ public static class DocumentEndpoints
             .WithTags("Categories")
             .RequireAuthorization()
             .WithSummary("The category tree as the caller may see it, with what they may do in each.");
+
+        var indicator = endpoints.MapGroup("/api/v1/admin/indicator-numbers")
+            .WithTags("Administration: indicator numbers")
+            .RequireAuthorization()
+            .RequireSystemPermission(PermissionCodes.AdminManageDocumentTypes);
+
+        indicator.MapGet("", async (IDispatcher dispatcher, CancellationToken ct) =>
+                (await dispatcher.QueryAsync(new GetIndicatorBackfillQuery(), ct)).ToHttpResult())
+            .WithSummary("How many documents, deleted ones included, have no indicator number yet.");
+
+        indicator.MapPost("/backfill", async (IDispatcher dispatcher, CancellationToken ct) =>
+                (await dispatcher.SendAsync(new StartIndicatorBackfillCommand(), ct))
+                    .ToHttpResult(status => Results.Accepted(value: status)))
+            .WithSummary("Number every document without one, oldest first, in the background. Numbers never change afterwards.");
 
         var admin = endpoints.MapGroup("/api/v1/admin/categories")
             .WithTags("Administration: categories")

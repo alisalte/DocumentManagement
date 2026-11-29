@@ -3,6 +3,7 @@ using Dms.Application;
 using Dms.Authorization.Contracts;
 using Dms.Documents.Contracts;
 using Dms.Documents.Domain;
+using Dms.DocumentTypes.Contracts;
 using Dms.SharedKernel;
 
 namespace Dms.Documents.Application;
@@ -76,6 +77,29 @@ public interface IDocumentRepository
     /// unless the transaction declared itself a purge first, which this method does.
     /// </summary>
     Task PurgeAsync(Document document, CancellationToken cancellationToken);
+
+    /// <summary>Whether any document, deleted or not, already has this number (case-insensitive).</summary>
+    Task<bool> IndicatorNumberExistsAsync(string number, CancellationToken cancellationToken);
+
+    /// <summary>
+    /// The oldest documents without an indicator number, deleted ones included, tracked and row
+    /// locked (SKIP LOCKED, so two numbering runs never take the same document).
+    /// </summary>
+    /// <param name="importJobId">Only documents created by this import job; null for all.</param>
+    Task<IReadOnlyList<Document>> ClaimUnnumberedAsync(Guid? importJobId, int limit, CancellationToken cancellationToken);
+
+    Task<int> CountUnnumberedAsync(CancellationToken cancellationToken);
+}
+
+/// <summary>One counter per document type and fiscal year (BR-7).</summary>
+public interface IIndicatorCounter
+{
+    /// <summary>
+    /// Takes the next value, starting at 1. The counter row stays locked until the transaction ends,
+    /// so concurrent registrations of the same type and year get consecutive, distinct values; a
+    /// rolled-back transaction gives its value back.
+    /// </summary>
+    Task<long> NextAsync(DocumentTypeId documentTypeId, int fiscalYear, CancellationToken cancellationToken);
 }
 
 public interface ITagRepository
@@ -94,7 +118,8 @@ public sealed record DocumentListFilter(
     Guid? TagId,
     int Page,
     int PageSize,
-    int? FiscalYear = null);
+    int? FiscalYear = null,
+    string? IndicatorNumber = null);
 
 /// <summary>
 /// Read side of the module: AsNoTracking projections straight to DTOs (CQRS without a library).
@@ -175,7 +200,10 @@ public sealed record DocumentListItemDto(
     DateTimeOffset UpdatedAt,
     DateTimeOffset? DeletedAt,
     string? DeleteReason,
-    int FiscalYear);
+    int FiscalYear)
+{
+    public string? IndicatorNumber { get; init; }
+}
 
 public sealed record DocumentDetailsDto(
     Guid Id,
@@ -216,6 +244,14 @@ public sealed record DocumentDetailsDto(
 
     /// <summary>Text stamped across preview and print pages, or null for none.</summary>
     public string? WatermarkText { get; init; }
+
+    /// <summary>The indicator number, or null while the document is not registered.</summary>
+    public string? IndicatorNumber { get; init; }
+
+    public DateTimeOffset? IndicatorRegisteredAt { get; init; }
+
+    /// <summary>Null when the system numbered the document (import or backfill).</summary>
+    public Guid? IndicatorRegisteredBy { get; init; }
 
     /// <summary>False when the year is before the current Tehran year: the document is report-only.</summary>
     public bool FiscalYearOpen { get; init; }

@@ -28,6 +28,9 @@ public static class DocumentsModule
 
         services.AddScoped<ICategoryRepository, CategoryRepository>();
         services.AddScoped<IDocumentRepository, DocumentRepository>();
+        services.AddScoped<IIndicatorCounter, IndicatorCounterStore>();
+        services.AddScoped<IndicatorNumberAllocator>();
+        services.AddScoped<ICommandHandler<RegisterIndicatorCommand, Result<string>>, RegisterIndicatorHandler>();
         services.AddScoped<ITagRepository, TagRepository>();
         services.AddScoped<IDocumentReadModel, DocumentReadModel>();
         services.AddScoped<IRecordRepository, RecordRepository>();
@@ -147,6 +150,9 @@ public static class DocumentsModule
         services.AddScoped<IJobHandler, RetentionAdvanceJob>();
         services.AddScoped<IJobHandler, ImportRunJob>();
         services.AddScoped<IJobHandler, ImportValidateJob>();
+        services.AddScoped<IJobHandler, IndicatorNumberingJob>();
+        services.AddScoped<IQueryHandler<GetIndicatorBackfillQuery, Result<IndicatorBackfillDto>>, GetIndicatorBackfillHandler>();
+        services.AddScoped<ICommandHandler<StartIndicatorBackfillCommand, Result<IndicatorBackfillDto>>, StartIndicatorBackfillHandler>();
         services.AddRecurringJob(RetentionAdvanceJob.Type, TimeSpan.FromHours(1));
 
         services.AddOptions<PreviewOptions>().BindConfiguration(PreviewOptions.SectionName);

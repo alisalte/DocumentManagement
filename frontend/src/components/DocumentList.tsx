@@ -109,6 +109,11 @@ export function DocumentList({
                         <bdi>{fileLabel}</bdi>
                       </p>
                     )}
+                    {item.indicatorNumber && (
+                      <p className="mt-0.5 truncate font-mono text-xs text-ink-800" title={t.indicatorNumber} dir="ltr">
+                        {item.indicatorNumber}
+                      </p>
+                    )}
                     {item.deleteReason && (
                       <p className="mt-0.5 line-clamp-2 text-xs text-rose-600 dark:text-rose-300">
                         {t.deleteReason}: {item.deleteReason}
