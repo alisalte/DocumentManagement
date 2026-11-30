@@ -11,3 +11,7 @@ frontend/dist/
 *.received.*
 .data/
 __pycache__/
+
+# Scan agent build outputs (built by scripts/build-scan-agent.sh)
+scanner-agent/out/
+frontend/public/downloads/
