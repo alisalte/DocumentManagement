@@ -1,6 +1,6 @@
 import { zodResolver } from '@hookform/resolvers/zod';
 import { useRouter } from 'expo-router';
-import { useState } from 'react';
+import { useMemo, useState } from 'react';
 import { Controller, useForm } from 'react-hook-form';
 import { StyleSheet, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
@@ -12,13 +12,15 @@ import { Button } from '../../src/components/Button';
 import { ErrorMessage } from '../../src/components/ErrorMessage';
 import { DottedFill } from '../../src/components/PaperBackground';
 import { PageHeader } from '../../src/components/PageHeader';
-import { colors, space } from '../../src/theme';
+import { space, useColors, type Palette } from '../../src/theme';
 import { ApiError, userMessage } from '../../src/utils/errors';
 import { passwordSchema, type PasswordValues } from '../../src/utils/validation';
 
 export default function AppChangePasswordScreen() {
   const { clearLocal } = useAuth();
   const router = useRouter();
+  const colors = useColors();
+  const styles = useMemo(() => makeStyles(colors), [colors]);
   const [error, setError] = useState<string | null>(null);
   const form = useForm<PasswordValues>({
     resolver: zodResolver(passwordSchema),
@@ -103,7 +105,8 @@ export default function AppChangePasswordScreen() {
   );
 }
 
-const styles = StyleSheet.create({
+function makeStyles(colors: Palette) {
+  return StyleSheet.create({
   safe: { flex: 1 },
   content: { padding: space.md, gap: space.sm },
   note: {
@@ -115,3 +118,4 @@ const styles = StyleSheet.create({
     marginBottom: space.xs,
   },
 });
+}

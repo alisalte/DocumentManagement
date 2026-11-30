@@ -1,5 +1,6 @@
 import { useQuery } from '@tanstack/react-query';
 import { useLocalSearchParams, useRouter } from 'expo-router';
+import { useMemo } from 'react';
 import { StyleSheet, View } from 'react-native';
 import { Text } from '../../src/components/AppText';
 import { SafeAreaView } from 'react-native-safe-area-context';
@@ -10,7 +11,7 @@ import { ErrorMessage } from '../../src/components/ErrorMessage';
 import { Loading } from '../../src/components/Loading';
 import { DottedFill } from '../../src/components/PaperBackground';
 import { PageHeader } from '../../src/components/PageHeader';
-import { colors, radius, space } from '../../src/theme';
+import { radius, space, useColors, type Palette } from '../../src/theme';
 import { formatBytes, formatDateFa } from '../../src/utils/format';
 import { userMessage } from '../../src/utils/errors';
 
@@ -27,6 +28,8 @@ export default function DocumentScreen() {
   const params = useLocalSearchParams<{ id?: string }>();
   const id = one(params.id);
   const router = useRouter();
+  const colors = useColors();
+  const styles = useMemo(() => makeStyles(colors), [colors]);
   const document = useQuery({
     queryKey: ['document', id],
     queryFn: () => getDocument(id),
@@ -75,17 +78,19 @@ export default function DocumentScreen() {
   );
 }
 
-const styles = StyleSheet.create({
-  safe: { flex: 1 },
-  content: { padding: space.md, gap: space.md },
-  titleRow: { flexDirection: 'row', alignItems: 'center', gap: space.sm },
-  title: { flex: 1, fontSize: 22, fontWeight: '800', color: colors.ink, textAlign: 'right', writingDirection: 'rtl' },
-  line: { color: colors.text, textAlign: 'right', writingDirection: 'rtl', fontSize: 15, lineHeight: 24 },
-  muted: { color: colors.muted, textAlign: 'right', fontSize: 12, writingDirection: 'rtl' },
-  pill: { borderRadius: radius.pill, paddingHorizontal: 12, paddingVertical: 6 },
-  pillOk: { backgroundColor: colors.successSoft },
-  pillWarn: { backgroundColor: colors.warningSoft },
-  pillText: { fontSize: 13, fontWeight: '700', writingDirection: 'rtl' },
-  pillTextOk: { color: colors.success },
-  pillTextWarn: { color: colors.warning },
-});
+function makeStyles(colors: Palette) {
+  return StyleSheet.create({
+    safe: { flex: 1 },
+    content: { padding: space.md, gap: space.md },
+    titleRow: { flexDirection: 'row', alignItems: 'center', gap: space.sm },
+    title: { flex: 1, fontSize: 22, fontWeight: '800', color: colors.ink, textAlign: 'right', writingDirection: 'rtl' },
+    line: { color: colors.text, textAlign: 'right', writingDirection: 'rtl', fontSize: 15, lineHeight: 24 },
+    muted: { color: colors.muted, textAlign: 'right', fontSize: 12, writingDirection: 'rtl' },
+    pill: { borderRadius: radius.pill, paddingHorizontal: 12, paddingVertical: 6 },
+    pillOk: { backgroundColor: colors.successSoft },
+    pillWarn: { backgroundColor: colors.warningSoft },
+    pillText: { fontSize: 13, fontWeight: '700', writingDirection: 'rtl' },
+    pillTextOk: { color: colors.success },
+    pillTextWarn: { color: colors.warning },
+  });
+}

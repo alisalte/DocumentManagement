@@ -1,7 +1,7 @@
-import type { ComponentProps } from 'react';
+import { useMemo, type ComponentProps } from 'react';
 import { StyleSheet, type StyleProp, type ViewStyle } from 'react-native';
 import { Button as PaperButton } from 'react-native-paper';
-import { colors, radius, shadow } from '../theme';
+import { radius, shadow, useColors, type Palette } from '../theme';
 
 type Variant = 'primary' | 'secondary' | 'danger' | 'ghost';
 
@@ -17,6 +17,8 @@ interface Props {
 }
 
 export function Button({ label, onPress, variant = 'primary', disabled, loading, icon, style }: Props) {
+  const colors = useColors();
+  const styles = useMemo(() => makeStyles(colors), [colors]);
   const mode = variant === 'secondary' ? 'outlined' : variant === 'ghost' ? 'text' : 'contained';
   const filled = variant === 'primary' || variant === 'danger';
   const blocked = disabled || loading;
@@ -43,9 +45,11 @@ export function Button({ label, onPress, variant = 'primary', disabled, loading,
   );
 }
 
-const styles = StyleSheet.create({
-  button: { alignSelf: 'stretch', borderRadius: radius.md },
-  outlined: { borderColor: colors.lineStrong },
-  content: { minHeight: 50 },
-  label: { fontFamily: 'Vazir-Bold', fontSize: 15, fontWeight: 'normal', writingDirection: 'rtl' },
-});
+function makeStyles(colors: Palette) {
+  return StyleSheet.create({
+    button: { alignSelf: 'stretch', borderRadius: radius.md },
+    outlined: { borderColor: colors.lineStrong },
+    content: { minHeight: 50 },
+    label: { fontFamily: 'Vazir-Bold', fontSize: 15, fontWeight: 'normal', writingDirection: 'rtl' },
+  });
+}

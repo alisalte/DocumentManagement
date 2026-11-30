@@ -1,11 +1,11 @@
-import { useRef, useState } from 'react';
+import { useMemo, useRef, useState } from 'react';
 import { Linking, Platform, StyleSheet, View } from 'react-native';
 import { Text } from '../../../components/AppText';
 import { CameraView as ExpoCamera, useCameraPermissions } from 'expo-camera';
 import { BrandMark } from '../../../components/BrandMark';
 import { Button } from '../../../components/Button';
 import { ErrorMessage } from '../../../components/ErrorMessage';
-import { colors, space } from '../../../theme';
+import { space, useColors, type Palette } from '../../../theme';
 import { faDigits } from '../../../utils/format';
 import { cameraHttpsHint, isInsecureBrowserContext } from '../secure-context';
 
@@ -18,6 +18,8 @@ interface Props {
 }
 
 export function CameraView({ pageCount, onCapture, onImport, onSystemCamera, onFinish }: Props) {
+  const colors = useColors();
+  const styles = useMemo(() => makeStyles(colors), [colors]);
   const camera = useRef<ExpoCamera>(null);
   const [ready, setReady] = useState(false);
   const [permission, requestPermission] = useCameraPermissions();
@@ -131,21 +133,23 @@ export function CameraView({ pageCount, onCapture, onImport, onSystemCamera, onF
   );
 }
 
-const styles = StyleSheet.create({
-  fill: { flex: 1 },
-  camera: { flex: 1, backgroundColor: '#111' },
-  bar: {
-    gap: space.sm,
-    padding: space.md,
-    paddingBottom: space.lg,
-    backgroundColor: colors.card,
-    borderTopWidth: 1,
-    borderTopColor: colors.line,
-  },
-  count: { textAlign: 'center', color: colors.ink, fontWeight: '700', writingDirection: 'rtl' },
-  row: { flexDirection: 'row', gap: space.sm },
-  flex: { flex: 1 },
-  permission: { flex: 1, justifyContent: 'center', alignItems: 'center', gap: space.md, padding: space.lg },
-  permissionButton: { alignSelf: 'stretch' },
-  permissionText: { color: colors.ink, fontSize: 16, lineHeight: 26, textAlign: 'center', writingDirection: 'rtl' },
-});
+function makeStyles(colors: Palette) {
+  return StyleSheet.create({
+    fill: { flex: 1 },
+    camera: { flex: 1, backgroundColor: '#111' },
+    bar: {
+      gap: space.sm,
+      padding: space.md,
+      paddingBottom: space.lg,
+      backgroundColor: colors.card,
+      borderTopWidth: 1,
+      borderTopColor: colors.line,
+    },
+    count: { textAlign: 'center', color: colors.ink, fontWeight: '700', writingDirection: 'rtl' },
+    row: { flexDirection: 'row', gap: space.sm },
+    flex: { flex: 1 },
+    permission: { flex: 1, justifyContent: 'center', alignItems: 'center', gap: space.md, padding: space.lg },
+    permissionButton: { alignSelf: 'stretch' },
+    permissionText: { color: colors.ink, fontSize: 16, lineHeight: 26, textAlign: 'center', writingDirection: 'rtl' },
+  });
+}

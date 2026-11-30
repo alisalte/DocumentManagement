@@ -1,7 +1,7 @@
 import { zodResolver } from '@hookform/resolvers/zod';
 import { useQuery } from '@tanstack/react-query';
 import { Redirect, useLocalSearchParams, useRouter } from 'expo-router';
-import { useEffect, useRef, useState } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import { Controller, useForm } from 'react-hook-form';
 import { Pressable, ScrollView, StyleSheet, View } from 'react-native';
 import { Text } from '../../src/components/AppText';
@@ -19,7 +19,7 @@ import { fileScan, type FilingFormat, type FilingPhase } from '../../src/feature
 import { metadataErrors, requiredFields, toMetadata, unsupportedRequiredFields } from '../../src/features/scanner/metadata';
 import { prepareScanFile } from '../../src/features/scanner/prepare-file';
 import { useScanSession } from '../../src/features/scanner/ScanSessionProvider';
-import { colors, radius, space } from '../../src/theme';
+import { radius, space, useColors, type Palette } from '../../src/theme';
 import type { FieldSchema, UploadResult } from '../../src/types/document';
 import { faDigits, newIdempotencyKey } from '../../src/utils/format';
 import { userMessage } from '../../src/utils/errors';
@@ -38,6 +38,8 @@ function resolveFormat(raw: string | string[] | undefined): FilingFormat {
 
 export default function UploadScreen() {
   const router = useRouter();
+  const colors = useColors();
+  const styles = useMemo(() => makeStyles(colors), [colors]);
   const session = useScanSession();
   const params = useLocalSearchParams<{ format?: string }>();
   const format = resolveFormat(params.format);
@@ -305,6 +307,8 @@ export default function UploadScreen() {
 }
 
 function Choice({ label, selected, onPress }: { label: string; selected: boolean; onPress: () => void }) {
+  const colors = useColors();
+  const styles = useMemo(() => makeStyles(colors), [colors]);
   return (
     <Pressable accessibilityRole="button" onPress={onPress} style={[styles.choice, selected ? styles.choiceOn : null]}>
       <Text style={[styles.choiceText, selected ? styles.choiceTextOn : null]}>{label}</Text>
@@ -330,6 +334,8 @@ function MetadataField({
   error?: string;
   onChange: (value: string) => void;
 }) {
+  const colors = useColors();
+  const styles = useMemo(() => makeStyles(colors), [colors]);
   if (field.type === 'Boolean') {
     return (
       <View style={styles.field}>
@@ -366,30 +372,32 @@ function MetadataField({
   );
 }
 
-const styles = StyleSheet.create({
-  safe: { flex: 1 },
-  content: { padding: space.md, gap: space.md, paddingBottom: space.xl },
-  form: { gap: space.sm },
-  track: { height: 8, borderRadius: radius.pill, backgroundColor: colors.line, overflow: 'hidden' },
-  trackFill: { height: '100%', borderRadius: radius.pill, backgroundColor: colors.accent },
-  step: { color: colors.muted, textAlign: 'right', writingDirection: 'rtl' },
-  stepActive: { color: colors.ink, fontWeight: '700' },
-  section: { color: colors.ink, fontSize: 16, fontWeight: '800', textAlign: 'right', writingDirection: 'rtl', marginTop: space.sm },
-  choice: {
-    borderWidth: 1,
-    borderColor: colors.line,
-    borderRadius: radius.md,
-    paddingVertical: 14,
-    paddingHorizontal: space.md,
-    backgroundColor: colors.card,
-  },
-  choiceOn: { borderColor: colors.accent, backgroundColor: colors.accentSoft },
-  choiceText: { color: colors.ink, textAlign: 'right', writingDirection: 'rtl', fontSize: 15 },
-  choiceTextOn: { color: colors.accent, fontWeight: '700' },
-  fieldError: { color: colors.danger, textAlign: 'right', writingDirection: 'rtl' },
-  blockTitle: { color: colors.ink, fontWeight: '800', textAlign: 'right', writingDirection: 'rtl' },
-  blockText: { color: colors.muted, textAlign: 'right', writingDirection: 'rtl' },
-  formatHint: { color: colors.muted, textAlign: 'right', writingDirection: 'rtl', marginBottom: space.xs },
-  field: { gap: space.xs },
-  row: { flexDirection: 'row', gap: space.sm },
-});
+function makeStyles(colors: Palette) {
+  return StyleSheet.create({
+    safe: { flex: 1 },
+    content: { padding: space.md, gap: space.md, paddingBottom: space.xl },
+    form: { gap: space.sm },
+    track: { height: 8, borderRadius: radius.pill, backgroundColor: colors.line, overflow: 'hidden' },
+    trackFill: { height: '100%', borderRadius: radius.pill, backgroundColor: colors.accent },
+    step: { color: colors.muted, textAlign: 'right', writingDirection: 'rtl' },
+    stepActive: { color: colors.ink, fontWeight: '700' },
+    section: { color: colors.ink, fontSize: 16, fontWeight: '800', textAlign: 'right', writingDirection: 'rtl', marginTop: space.sm },
+    choice: {
+      borderWidth: 1,
+      borderColor: colors.line,
+      borderRadius: radius.md,
+      paddingVertical: 14,
+      paddingHorizontal: space.md,
+      backgroundColor: colors.card,
+    },
+    choiceOn: { borderColor: colors.accent, backgroundColor: colors.accentSoft },
+    choiceText: { color: colors.ink, textAlign: 'right', writingDirection: 'rtl', fontSize: 15 },
+    choiceTextOn: { color: colors.accent, fontWeight: '700' },
+    fieldError: { color: colors.danger, textAlign: 'right', writingDirection: 'rtl' },
+    blockTitle: { color: colors.ink, fontWeight: '800', textAlign: 'right', writingDirection: 'rtl' },
+    blockText: { color: colors.muted, textAlign: 'right', writingDirection: 'rtl' },
+    formatHint: { color: colors.muted, textAlign: 'right', writingDirection: 'rtl', marginBottom: space.xs },
+    field: { gap: space.xs },
+    row: { flexDirection: 'row', gap: space.sm },
+  });
+}

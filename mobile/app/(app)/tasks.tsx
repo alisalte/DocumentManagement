@@ -1,5 +1,6 @@
 import { useQuery } from '@tanstack/react-query';
 import { useRouter } from 'expo-router';
+import { useMemo } from 'react';
 import { ActivityIndicator, FlatList, RefreshControl, StyleSheet, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { listTasks } from '../../src/api/workflow.api';
@@ -10,11 +11,13 @@ import { EmptyState } from '../../src/components/EmptyState';
 import { ErrorMessage } from '../../src/components/ErrorMessage';
 import { DottedFill } from '../../src/components/PaperBackground';
 import { PageHeader } from '../../src/components/PageHeader';
-import { colors, space } from '../../src/theme';
+import { space, useColors, type Palette } from '../../src/theme';
 import { userMessage } from '../../src/utils/errors';
 
 export default function TasksScreen() {
   const router = useRouter();
+  const colors = useColors();
+  const styles = useMemo(() => makeStyles(colors), [colors]);
   const tasks = useQuery({ queryKey: ['workflow-tasks'], queryFn: listTasks, enabled: !isDemoPreview() });
   const pending = (tasks.data ?? []).filter((task) => task.status === 'Pending');
 
@@ -57,16 +60,18 @@ export default function TasksScreen() {
   );
 }
 
-const styles = StyleSheet.create({
-  safe: { flex: 1 },
-  list: { padding: space.md, gap: space.md, flexGrow: 1 },
-  pad: { paddingHorizontal: space.md },
-  item: { gap: space.xs },
-  hint: {
-    color: colors.muted,
-    fontSize: 12,
-    textAlign: 'right',
-    writingDirection: 'rtl',
-    paddingHorizontal: 4,
-  },
-});
+function makeStyles(colors: Palette) {
+  return StyleSheet.create({
+    safe: { flex: 1 },
+    list: { padding: space.md, gap: space.md, flexGrow: 1 },
+    pad: { paddingHorizontal: space.md },
+    item: { gap: space.xs },
+    hint: {
+      color: colors.muted,
+      fontSize: 12,
+      textAlign: 'right',
+      writingDirection: 'rtl',
+      paddingHorizontal: 4,
+    },
+  });
+}

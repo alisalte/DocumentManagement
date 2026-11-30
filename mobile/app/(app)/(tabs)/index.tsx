@@ -13,7 +13,7 @@ import { ErrorMessage } from '../../../src/components/ErrorMessage';
 import { SearchField } from '../../../src/components/SearchField';
 import { DottedFill } from '../../../src/components/PaperBackground';
 import { PageHeader } from '../../../src/components/PageHeader';
-import { colors, radius, space } from '../../../src/theme';
+import { radius, space, useColors, type Palette } from '../../../src/theme';
 import { faDigits } from '../../../src/utils/format';
 import { userMessage } from '../../../src/utils/errors';
 
@@ -21,6 +21,8 @@ const pageSize = 20;
 
 export default function ArchiveScreen() {
   const router = useRouter();
+  const colors = useColors();
+  const styles = useMemo(() => makeStyles(colors), [colors]);
   const [search, setSearch] = useState('');
   const [categoryId, setCategoryId] = useState<string | null>(null);
   const demo = isDemoPreview();
@@ -146,24 +148,26 @@ export default function ArchiveScreen() {
   );
 }
 
-const styles = StyleSheet.create({
-  safe: { flex: 1 },
-  filters: { paddingHorizontal: space.md, gap: space.sm, paddingTop: space.xs },
-  chips: { gap: 8, paddingVertical: 2 },
-  chip: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: 6,
-    borderRadius: radius.pill,
-    borderWidth: 1,
-    borderColor: colors.lineStrong,
-    backgroundColor: colors.card,
-    paddingHorizontal: 14,
-    height: 36,
-  },
-  chipActive: { backgroundColor: colors.accent, borderColor: colors.accent },
-  chipText: { color: colors.text, fontSize: 13, fontWeight: '500', writingDirection: 'rtl' },
-  chipTextActive: { color: '#ffffff', fontWeight: '700' },
-  list: { padding: space.md, paddingTop: space.sm, gap: 10, flexGrow: 1 },
-  pad: { paddingHorizontal: space.md, paddingBottom: space.sm },
-});
+function makeStyles(colors: Palette) {
+  return StyleSheet.create({
+    safe: { flex: 1 },
+    filters: { paddingHorizontal: space.md, gap: space.sm, paddingTop: space.xs },
+    chips: { gap: 8, paddingVertical: 2 },
+    chip: {
+      flexDirection: 'row',
+      alignItems: 'center',
+      gap: 6,
+      borderRadius: radius.pill,
+      borderWidth: 1,
+      borderColor: colors.lineStrong,
+      backgroundColor: colors.card,
+      paddingHorizontal: 14,
+      height: 36,
+    },
+    chipActive: { backgroundColor: colors.accent, borderColor: colors.accent },
+    chipText: { color: colors.text, fontSize: 13, fontWeight: '500', writingDirection: 'rtl' },
+    chipTextActive: { color: '#ffffff', fontWeight: '700' },
+    list: { padding: space.md, paddingTop: space.sm, gap: 10, flexGrow: 1 },
+    pad: { paddingHorizontal: space.md, paddingBottom: space.sm },
+  });
+}

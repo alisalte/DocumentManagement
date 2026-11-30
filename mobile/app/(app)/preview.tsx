@@ -1,4 +1,5 @@
 import { Redirect, useLocalSearchParams, useRouter } from 'expo-router';
+import { useMemo } from 'react';
 import { ScrollView, StyleSheet, View } from 'react-native';
 import { Text } from '../../src/components/AppText';
 import { SafeAreaView } from 'react-native-safe-area-context';
@@ -7,11 +8,13 @@ import { DottedFill } from '../../src/components/PaperBackground';
 import { PageHeader } from '../../src/components/PageHeader';
 import { ScanPreview } from '../../src/features/scanner/components/ScanPreview';
 import { useScanSession } from '../../src/features/scanner/ScanSessionProvider';
-import { colors, space } from '../../src/theme';
+import { space, useColors, type Palette } from '../../src/theme';
 import { faDigits } from '../../src/utils/format';
 
 export default function PreviewScreen() {
   const router = useRouter();
+  const colors = useColors();
+  const styles = useMemo(() => makeStyles(colors), [colors]);
   const session = useScanSession();
   const params = useLocalSearchParams<{ format?: string }>();
 
@@ -52,9 +55,11 @@ export default function PreviewScreen() {
   );
 }
 
-const styles = StyleSheet.create({
-  safe: { flex: 1 },
-  content: { padding: space.md, gap: space.md, paddingBottom: space.xl },
-  hint: { color: colors.muted, fontSize: 15, textAlign: 'right', writingDirection: 'rtl' },
-  actions: { gap: space.sm, marginTop: space.sm },
-});
+function makeStyles(colors: Palette) {
+  return StyleSheet.create({
+    safe: { flex: 1 },
+    content: { padding: space.md, gap: space.md, paddingBottom: space.xl },
+    hint: { color: colors.muted, fontSize: 15, textAlign: 'right', writingDirection: 'rtl' },
+    actions: { gap: space.sm, marginTop: space.sm },
+  });
+}

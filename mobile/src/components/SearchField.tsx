@@ -1,8 +1,8 @@
 import { MaterialCommunityIcons } from '@expo/vector-icons';
-import { useState } from 'react';
+import { useMemo, useState } from 'react';
 import { Pressable, StyleSheet, View, type TextInputProps } from 'react-native';
 import { TextInput } from './AppText';
-import { colors, radius, shadow } from '../theme';
+import { radius, shadow, useColors, type Palette } from '../theme';
 
 interface Props extends Pick<TextInputProps, 'onSubmitEditing' | 'returnKeyType' | 'autoFocus'> {
   value: string;
@@ -14,6 +14,8 @@ interface Props extends Pick<TextInputProps, 'onSubmitEditing' | 'returnKeyType'
 
 /** Rounded search box with an icon and a clear button, like the web app's search. */
 export function SearchField({ value, onChangeText, placeholder, label, ...props }: Props) {
+  const colors = useColors();
+  const styles = useMemo(() => makeStyles(colors), [colors]);
   const [focused, setFocused] = useState(false);
   return (
     <View style={[styles.wrap, focused && styles.focused]}>
@@ -40,28 +42,30 @@ export function SearchField({ value, onChangeText, placeholder, label, ...props 
   );
 }
 
-const styles = StyleSheet.create({
-  wrap: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: 8,
-    height: 48,
-    paddingHorizontal: 14,
-    borderRadius: radius.md,
-    borderWidth: 1,
-    borderColor: colors.lineStrong,
-    backgroundColor: colors.card,
-    ...shadow.card,
-  },
-  focused: { borderColor: colors.accent },
-  input: {
-    flex: 1,
-    height: '100%',
-    color: colors.ink,
-    fontSize: 15,
-    textAlign: 'right',
-    writingDirection: 'rtl',
-    // The web input draws its own focus ring; the wrapper shows focus instead.
-    outlineStyle: 'none',
-  } as never,
-});
+function makeStyles(colors: Palette) {
+  return StyleSheet.create({
+    wrap: {
+      flexDirection: 'row',
+      alignItems: 'center',
+      gap: 8,
+      height: 48,
+      paddingHorizontal: 14,
+      borderRadius: radius.md,
+      borderWidth: 1,
+      borderColor: colors.lineStrong,
+      backgroundColor: colors.card,
+      ...shadow.card,
+    },
+    focused: { borderColor: colors.accent },
+    input: {
+      flex: 1,
+      height: '100%',
+      color: colors.ink,
+      fontSize: 15,
+      textAlign: 'right',
+      writingDirection: 'rtl',
+      // The web input draws its own focus ring; the wrapper shows focus instead.
+      outlineStyle: 'none',
+    } as never,
+  });
+}

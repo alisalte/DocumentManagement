@@ -1,12 +1,15 @@
 import { MaterialCommunityIcons } from '@expo/vector-icons';
 import { Tabs } from 'expo-router';
+import { useMemo } from 'react';
 import { StyleSheet, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
-import { colors, radius, shadow } from '../../../src/theme';
+import { radius, shadow, useColors, type Palette } from '../../../src/theme';
 
 /** The tab bar matches the web app's phone bar: outline icons, with scanning as the raised brand action. */
 export default function TabsLayout() {
   const insets = useSafeAreaInsets();
+  const colors = useColors();
+  const styles = useMemo(() => makeStyles(colors), [colors]);
   return (
     <Tabs
       screenOptions={{
@@ -70,18 +73,20 @@ export default function TabsLayout() {
   );
 }
 
-const styles = StyleSheet.create({
-  scan: {
-    width: 46,
-    height: 46,
-    marginTop: -18,
-    borderRadius: radius.lg,
-    backgroundColor: colors.accent,
-    alignItems: 'center',
-    justifyContent: 'center',
-    borderWidth: 4,
-    borderColor: colors.card,
-    ...shadow.brand,
-  },
-  scanFocused: { backgroundColor: colors.accentPressed },
-});
+function makeStyles(colors: Palette) {
+  return StyleSheet.create({
+    scan: {
+      width: 46,
+      height: 46,
+      marginTop: -18,
+      borderRadius: radius.lg,
+      backgroundColor: colors.accent,
+      alignItems: 'center',
+      justifyContent: 'center',
+      borderWidth: 4,
+      borderColor: colors.card,
+      ...shadow.brand,
+    },
+    scanFocused: { backgroundColor: colors.accentPressed },
+  });
+}

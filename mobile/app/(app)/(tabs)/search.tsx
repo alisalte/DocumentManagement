@@ -1,7 +1,7 @@
 import { MaterialCommunityIcons } from '@expo/vector-icons';
 import { useQuery } from '@tanstack/react-query';
 import { useRouter } from 'expo-router';
-import { useState } from 'react';
+import { useMemo, useState } from 'react';
 import { ActivityIndicator, FlatList, Pressable, StyleSheet, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { searchDocuments } from '../../../src/api/search.api';
@@ -14,12 +14,14 @@ import { ErrorMessage } from '../../../src/components/ErrorMessage';
 import { SearchField } from '../../../src/components/SearchField';
 import { DottedFill } from '../../../src/components/PaperBackground';
 import { PageHeader } from '../../../src/components/PageHeader';
-import { colors, radius, space } from '../../../src/theme';
+import { radius, space, useColors, type Palette } from '../../../src/theme';
 import { faDigits } from '../../../src/utils/format';
 import { userMessage } from '../../../src/utils/errors';
 
 export default function SearchScreen() {
   const router = useRouter();
+  const colors = useColors();
+  const styles = useMemo(() => makeStyles(colors), [colors]);
   const [draft, setDraft] = useState('');
   const [query, setQuery] = useState('');
   const [inFile, setInFile] = useState(true);
@@ -102,39 +104,41 @@ export default function SearchScreen() {
   );
 }
 
-const styles = StyleSheet.create({
-  safe: { flex: 1 },
-  filters: { paddingHorizontal: space.md, gap: space.sm },
-  toggle: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: 12,
-    borderRadius: radius.md,
-    borderWidth: 1,
-    borderColor: colors.line,
-    backgroundColor: colors.card,
-    paddingVertical: 10,
-    paddingHorizontal: 14,
-  },
-  toggleBody: { flex: 1, gap: 1 },
-  track: {
-    width: 40,
-    height: 24,
-    borderRadius: 12,
-    padding: 3,
-    backgroundColor: colors.lineStrong,
-    // Right to left: off rests on the right (start), on slides to the left (end).
-    alignItems: 'flex-start',
-  },
-  trackOn: { backgroundColor: colors.accent, alignItems: 'flex-end' },
-  knob: { width: 18, height: 18, borderRadius: 9, backgroundColor: '#ffffff' },
-  toggleText: { color: colors.ink, textAlign: 'right', writingDirection: 'rtl', fontSize: 14, fontWeight: '600' },
-  toggleHint: { color: colors.muted, textAlign: 'right', writingDirection: 'rtl', fontSize: 12 },
-  count: {
-    color: colors.muted,
-    fontSize: 12,
-    textAlign: 'right',
-    writingDirection: 'rtl',
-  },
-  list: { padding: space.md, gap: 10, flexGrow: 1 },
-});
+function makeStyles(colors: Palette) {
+  return StyleSheet.create({
+    safe: { flex: 1 },
+    filters: { paddingHorizontal: space.md, gap: space.sm },
+    toggle: {
+      flexDirection: 'row',
+      alignItems: 'center',
+      gap: 12,
+      borderRadius: radius.md,
+      borderWidth: 1,
+      borderColor: colors.line,
+      backgroundColor: colors.card,
+      paddingVertical: 10,
+      paddingHorizontal: 14,
+    },
+    toggleBody: { flex: 1, gap: 1 },
+    track: {
+      width: 40,
+      height: 24,
+      borderRadius: 12,
+      padding: 3,
+      backgroundColor: colors.lineStrong,
+      // Right to left: off rests on the right (start), on slides to the left (end).
+      alignItems: 'flex-start',
+    },
+    trackOn: { backgroundColor: colors.accent, alignItems: 'flex-end' },
+    knob: { width: 18, height: 18, borderRadius: 9, backgroundColor: '#ffffff' },
+    toggleText: { color: colors.ink, textAlign: 'right', writingDirection: 'rtl', fontSize: 14, fontWeight: '600' },
+    toggleHint: { color: colors.muted, textAlign: 'right', writingDirection: 'rtl', fontSize: 12 },
+    count: {
+      color: colors.muted,
+      fontSize: 12,
+      textAlign: 'right',
+      writingDirection: 'rtl',
+    },
+    list: { padding: space.md, gap: 10, flexGrow: 1 },
+  });
+}

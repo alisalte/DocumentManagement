@@ -1,6 +1,6 @@
 import { zodResolver } from '@hookform/resolvers/zod';
 import { useRouter } from 'expo-router';
-import { useState } from 'react';
+import { useMemo, useState } from 'react';
 import { Controller, useForm } from 'react-hook-form';
 import { Pressable, StyleSheet, View } from 'react-native';
 import { Button } from 'react-native-paper';
@@ -11,14 +11,15 @@ import { AuthField } from '../../src/components/AuthField';
 import { BrandMark } from '../../src/components/BrandMark';
 import { ErrorMessage } from '../../src/components/ErrorMessage';
 import { PaperBackground } from '../../src/components/PaperBackground';
-import { paperColors } from '../../src/theme/paper';
-import { colors, radius, shadow } from '../../src/theme';
+import { radius, shadow, useColors, type Palette } from '../../src/theme';
 import { ApiError, userMessage } from '../../src/utils/errors';
 import { passwordSchema, type PasswordValues } from '../../src/utils/validation';
 
 export default function ChangePasswordScreen() {
   const { clearLocal, logout } = useAuth();
   const router = useRouter();
+  const colors = useColors();
+  const styles = useMemo(() => makeStyles(colors), [colors]);
   const [error, setError] = useState<string | null>(null);
   const form = useForm<PasswordValues>({
     resolver: zodResolver(passwordSchema),
@@ -96,7 +97,7 @@ export default function ChangePasswordScreen() {
       />
       <Button
         mode="contained"
-        buttonColor={paperColors.primary}
+        buttonColor={colors.accent}
         textColor="#ffffff"
         style={styles.button}
         contentStyle={styles.buttonContent}
@@ -115,37 +116,39 @@ export default function ChangePasswordScreen() {
   );
 }
 
-const styles = StyleSheet.create({
-  header: {
-    fontSize: 24,
-    fontWeight: '800',
-    color: colors.ink,
-    textAlign: 'center',
-    writingDirection: 'rtl',
-    marginTop: 18,
-  },
-  card: {
-    width: '100%',
-    backgroundColor: colors.card,
-    borderRadius: radius.lg + 4,
-    borderWidth: 1,
-    borderColor: colors.line,
-    padding: 18,
-    ...shadow.raised,
-  },
-  note: {
-    color: colors.muted,
-    textAlign: 'center',
-    writingDirection: 'rtl',
-    fontSize: 15,
-    lineHeight: 24,
-    marginTop: 4,
-    marginBottom: 20,
-  },
-  button: { width: '100%', borderRadius: radius.md, marginTop: 14, ...shadow.brand },
-  buttonContent: { height: 50 },
-  buttonLabel: { fontFamily: 'Vazir-Bold', fontSize: 15, fontWeight: 'normal' },
-  logout: { marginTop: 14, padding: 8 },
-  logoutText: { color: colors.muted, fontSize: 15, writingDirection: 'rtl' },
-  full: { width: '100%' },
-});
+function makeStyles(colors: Palette) {
+  return StyleSheet.create({
+    header: {
+      fontSize: 24,
+      fontWeight: '800',
+      color: colors.ink,
+      textAlign: 'center',
+      writingDirection: 'rtl',
+      marginTop: 18,
+    },
+    card: {
+      width: '100%',
+      backgroundColor: colors.card,
+      borderRadius: radius.lg + 4,
+      borderWidth: 1,
+      borderColor: colors.line,
+      padding: 18,
+      ...shadow.raised,
+    },
+    note: {
+      color: colors.muted,
+      textAlign: 'center',
+      writingDirection: 'rtl',
+      fontSize: 15,
+      lineHeight: 24,
+      marginTop: 4,
+      marginBottom: 20,
+    },
+    button: { width: '100%', borderRadius: radius.md, marginTop: 14, ...shadow.brand },
+    buttonContent: { height: 50 },
+    buttonLabel: { fontFamily: 'Vazir-Bold', fontSize: 15, fontWeight: 'normal' },
+    logout: { marginTop: 14, padding: 8 },
+    logoutText: { color: colors.muted, fontSize: 15, writingDirection: 'rtl' },
+    full: { width: '100%' },
+  });
+}

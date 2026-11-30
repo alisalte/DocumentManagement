@@ -1,5 +1,5 @@
 import { useLocalSearchParams, useRouter } from 'expo-router';
-import { useState } from 'react';
+import { useMemo, useState } from 'react';
 import { StyleSheet, View } from 'react-native';
 import { Text } from '../../src/components/AppText';
 import { Button } from '../../src/components/Button';
@@ -7,7 +7,7 @@ import { ErrorMessage } from '../../src/components/ErrorMessage';
 import { PaperBackground } from '../../src/components/PaperBackground';
 import { savePreparedFile } from '../../src/features/scanner/save-file';
 import { useScanSession } from '../../src/features/scanner/ScanSessionProvider';
-import { colors } from '../../src/theme';
+import { useColors, type Palette } from '../../src/theme';
 
 function one(value: string | string[] | undefined): string {
   return Array.isArray(value) ? (value[0] ?? '') : (value ?? '');
@@ -19,6 +19,8 @@ export default function DocumentSuccessScreen() {
   const label = one(params.label);
   const title = one(params.title);
   const router = useRouter();
+  const colors = useColors();
+  const styles = useMemo(() => makeStyles(colors), [colors]);
   const session = useScanSession();
   const [shareError, setShareError] = useState<string | null>(null);
   const [saving, setSaving] = useState(false);
@@ -79,18 +81,20 @@ export default function DocumentSuccessScreen() {
   );
 }
 
-const styles = StyleSheet.create({
-  header: {
-    fontSize: 24,
-    fontWeight: '800',
-    color: colors.ink,
-    textAlign: 'center',
-    writingDirection: 'rtl',
-    paddingVertical: 12,
-  },
-  paragraph: { color: colors.muted, fontSize: 16, lineHeight: 26, textAlign: 'center', writingDirection: 'rtl' },
-  line: { fontSize: 16, fontWeight: '700', color: colors.ink, textAlign: 'center', writingDirection: 'rtl' },
-  muted: { color: colors.muted, textAlign: 'center', writingDirection: 'rtl' },
-  full: { width: '100%' },
-  actions: { width: '100%', gap: 4, marginTop: 12 },
-});
+function makeStyles(colors: Palette) {
+  return StyleSheet.create({
+    header: {
+      fontSize: 24,
+      fontWeight: '800',
+      color: colors.ink,
+      textAlign: 'center',
+      writingDirection: 'rtl',
+      paddingVertical: 12,
+    },
+    paragraph: { color: colors.muted, fontSize: 16, lineHeight: 26, textAlign: 'center', writingDirection: 'rtl' },
+    line: { fontSize: 16, fontWeight: '700', color: colors.ink, textAlign: 'center', writingDirection: 'rtl' },
+    muted: { color: colors.muted, textAlign: 'center', writingDirection: 'rtl' },
+    full: { width: '100%' },
+    actions: { width: '100%', gap: 4, marginTop: 12 },
+  });
+}

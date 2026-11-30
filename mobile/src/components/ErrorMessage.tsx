@@ -1,9 +1,12 @@
 import { MaterialCommunityIcons } from '@expo/vector-icons';
+import { useMemo } from 'react';
 import { StyleSheet, View } from 'react-native';
 import { Text } from './AppText';
-import { colors, radius, space } from '../theme';
+import { radius, space, useColors, type Palette } from '../theme';
 
 export function ErrorMessage({ message }: { message?: string | null }) {
+  const colors = useColors();
+  const styles = useMemo(() => makeStyles(colors), [colors]);
   if (!message) return null;
   return (
     <View style={styles.wrap} accessibilityRole="alert">
@@ -13,16 +16,18 @@ export function ErrorMessage({ message }: { message?: string | null }) {
   );
 }
 
-const styles = StyleSheet.create({
-  wrap: {
-    flexDirection: 'row',
-    alignItems: 'flex-start',
-    gap: space.sm,
-    backgroundColor: colors.dangerSoft,
-    borderWidth: 1,
-    borderColor: '#fecdd3',
-    borderRadius: radius.md,
-    padding: 14,
-  },
-  text: { flex: 1, color: '#9f1239', fontSize: 14, lineHeight: 22, writingDirection: 'rtl', textAlign: 'right' },
-});
+function makeStyles(colors: Palette) {
+  return StyleSheet.create({
+    wrap: {
+      flexDirection: 'row',
+      alignItems: 'flex-start',
+      gap: space.sm,
+      backgroundColor: colors.dangerSoft,
+      borderWidth: 1,
+      borderColor: colors.danger,
+      borderRadius: radius.md,
+      padding: 14,
+    },
+    text: { flex: 1, color: colors.danger, fontSize: 14, lineHeight: 22, writingDirection: 'rtl', textAlign: 'right' },
+  });
+}
