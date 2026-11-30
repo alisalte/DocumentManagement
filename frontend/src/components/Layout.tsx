@@ -15,8 +15,8 @@ import { NotificationBell } from './notifications/NotificationBell';
 import { s as sharing } from './sharing/sharingStrings';
 import { w } from './workflow/workflowStrings';
 import { formatBytes, formatNumber } from '../lib/format';
-import { applyTheme, type Theme } from '../theme';
-import { Menu, MenuItem, Switch, cx, menuItemClasses } from './ui';
+import { applyTheme, readTheme, type Theme } from '../theme';
+import { Menu, MenuItem, cx, menuItemClasses } from './ui';
 import {
   CalendarIcon,
   ChevronDownIcon,
@@ -28,6 +28,7 @@ import {
   LogoutIcon,
   MenuIcon,
   MoonIcon,
+  PaperIcon,
   PlusIcon,
   SearchIcon,
   SettingsIcon,
@@ -234,19 +235,32 @@ function StorageWidget({ demo }: { demo?: boolean }) {
   );
 }
 
-function ThemeToggle({ theme, onThemeChange, inputId }: { theme: Theme; onThemeChange: (theme: Theme) => void; inputId: string }) {
+const themeChoices: { id: Theme; label: string; icon: ReactNode }[] = [
+  { id: 'light', label: 'روشن', icon: <SunIcon /> },
+  { id: 'paper', label: 'کاغذی', icon: <PaperIcon /> },
+  { id: 'dark', label: 'تیره', icon: <MoonIcon /> },
+];
+
+function ThemeToggle({ theme, onThemeChange }: { theme: Theme; onThemeChange: (theme: Theme) => void }) {
   return (
-    <div className="flex items-center justify-between gap-2 rounded-xl px-3 py-2">
-      <label htmlFor={inputId} className="flex cursor-pointer items-center gap-3 text-sm font-medium text-paper-600">
-        <span className="text-paper-400 [&_svg]:size-5">{theme === 'light' ? <SunIcon /> : <MoonIcon />}</span>
-        حالت روشن
-      </label>
-      <Switch
-        id={inputId}
-        checked={theme === 'light'}
-        onChange={(event) => onThemeChange(event.target.checked ? 'light' : 'dark')}
-        aria-label="حالت روشن"
-      />
+    <div role="group" aria-label="حالت نمایش" className="flex items-center gap-1 rounded-xl bg-paper-100 p-1">
+      {themeChoices.map((choice) => (
+        <button
+          key={choice.id}
+          type="button"
+          aria-pressed={theme === choice.id}
+          onClick={() => onThemeChange(choice.id)}
+          className={cx(
+            'flex flex-1 items-center justify-center gap-1.5 rounded-lg px-2 py-1.5 text-[11px] font-semibold transition-colors [&_svg]:size-4',
+            theme === choice.id
+              ? 'bg-paper-50 text-ink-700 shadow-[var(--shadow-surface)]'
+              : 'text-paper-500 hover:bg-paper-200/60 hover:text-ink-900',
+          )}
+        >
+          {choice.icon}
+          {choice.label}
+        </button>
+      ))}
     </div>
   );
 }
@@ -266,7 +280,6 @@ function SidebarContent({
   demo,
   theme,
   onThemeChange,
-  themeInputId,
   pending,
   autoManageActive,
   newDocumentHref,
@@ -288,7 +301,6 @@ function SidebarContent({
   demo?: boolean;
   theme: Theme;
   onThemeChange: (theme: Theme) => void;
-  themeInputId: string;
   pending: number;
   autoManageActive: boolean;
   newDocumentHref: string;
@@ -376,7 +388,7 @@ function SidebarContent({
           </span>
           تنظیمات
         </RouterLink>
-        <ThemeToggle theme={theme} onThemeChange={onThemeChange} inputId={themeInputId} />
+        <ThemeToggle theme={theme} onThemeChange={onThemeChange} />
       </div>
     </div>
   );
@@ -460,9 +472,7 @@ export function Layout({ children }: { children: ReactNode }) {
     location.pathname === '/' && !searchParams.get('category') && !searchParams.get('q');
   const [searchText, setSearchText] = useState('');
   const topSearchRef = useRef<HTMLInputElement>(null);
-  const [theme, setTheme] = useState<Theme>(() =>
-    document.documentElement.classList.contains('dark') ? 'dark' : 'light',
-  );
+  const [theme, setTheme] = useState<Theme>(readTheme);
 
   const submitSearch = (event: FormEvent) => {
     event.preventDefault();
@@ -719,7 +729,7 @@ export function Layout({ children }: { children: ReactNode }) {
         className="app-sidebar hidden h-full min-h-0 shrink-0 flex-col border-e lg:flex"
         style={{ width: sidebarWidth }}
       >
-        <SidebarContent {...sidebarProps} showSearch={false} themeInputId="theme-light" />
+        <SidebarContent {...sidebarProps} showSearch={false} />
       </aside>
 
       <div className="flex min-w-0 flex-1 flex-col">
@@ -777,7 +787,6 @@ export function Layout({ children }: { children: ReactNode }) {
               {...sidebarProps}
               showSearch
               onNavigate={() => setDrawerOpen(false)}
-              themeInputId="theme-light-drawer"
             />
           </div>
         </div>
