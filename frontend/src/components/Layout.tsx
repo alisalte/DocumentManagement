@@ -716,7 +716,7 @@ export function Layout({ children }: { children: ReactNode }) {
   return (
     <div className="flex h-screen overflow-hidden">
       <aside
-        className="hidden h-full min-h-0 shrink-0 flex-col border-e border-paper-200 bg-paper-50 lg:flex"
+        className="app-sidebar hidden h-full min-h-0 shrink-0 flex-col border-e lg:flex"
         style={{ width: sidebarWidth }}
       >
         <SidebarContent {...sidebarProps} showSearch={false} themeInputId="theme-light" />
@@ -762,7 +762,7 @@ export function Layout({ children }: { children: ReactNode }) {
             role="dialog"
             aria-modal="true"
             aria-label={t.menu}
-            className="absolute inset-y-0 start-0 flex w-[86vw] flex-col overflow-hidden border-e border-paper-200 bg-paper-50 shadow-[var(--shadow-elevated)] animate-[slide-in_0.28s_cubic-bezier(0.2,0.8,0.2,1)]"
+            className="app-sidebar absolute inset-y-0 start-0 flex w-[86vw] flex-col overflow-hidden border-e shadow-[var(--shadow-elevated)] animate-[slide-in_0.28s_cubic-bezier(0.2,0.8,0.2,1)]"
             style={{ maxWidth: sidebarWidth + 24 }}
           >
             <button

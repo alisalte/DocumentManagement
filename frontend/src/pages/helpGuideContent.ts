@@ -9,7 +9,7 @@ export type GuideSection = {
   title: string;
   summary: string;
   /** Soft accent for the section rail / mock chrome */
-  tone: 'ink' | 'copper' | 'paper';
+  tone: 'ink' | 'seafoam' | 'paper';
   /** Where the user can try this flow in the real app */
   tryHref?: string;
   tryLabel?: string;
@@ -78,7 +78,7 @@ export const guideSections: GuideSection[] = [
     id: 'create',
     title: 'ثبت سند جدید',
     summary: 'فایل را بارگذاری کنید، پوشه و نوع سند را انتخاب کنید، مشخصات را پر کنید و ثبت بزنید.',
-    tone: 'copper',
+    tone: 'seafoam',
     tryHref: '/new',
     tryLabel: 'شروع ثبت سند',
     steps: [
@@ -142,7 +142,7 @@ export const guideSections: GuideSection[] = [
     id: 'tasks',
     title: 'کارتابل و تأیید',
     summary: 'اگر سندی نیاز به تأیید داشته باشد، کار در «کارتابل» می‌آید تا تأیید یا رد کنید.',
-    tone: 'copper',
+    tone: 'seafoam',
     tryHref: '/tasks',
     tryLabel: 'باز کردن کارتابل',
     steps: [
@@ -194,7 +194,7 @@ export const guideSections: GuideSection[] = [
     id: 'admin',
     title: 'اگر مدیر هستید',
     summary: '«تنظیمات» بخش‌های مدیریت را در تب جدا نشان می‌دهد: کاربران، نقش‌ها، پوشه‌ها، انواع سند، گردش‌کار و نمایهٔ جستجو.',
-    tone: 'copper',
+    tone: 'seafoam',
     tryHref: '/settings/categories',
     tryLabel: 'مدیریت پوشه‌ها و دسترسی',
     steps: [

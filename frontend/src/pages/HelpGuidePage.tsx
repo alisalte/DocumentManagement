@@ -43,7 +43,7 @@ export function HelpGuidePage() {
     <div className="mx-auto max-w-5xl space-y-8 page-enter">
       <header className="relative overflow-hidden rounded-3xl border border-ink-200/70 bg-gradient-to-bl from-ink-900 via-ink-800 to-ink-700 px-5 py-8 text-white sm:px-8 sm:py-10">
         <div
-          className="pointer-events-none absolute -start-16 -top-20 size-64 rounded-full bg-copper-400/20 blur-3xl"
+          className="pointer-events-none absolute -start-16 -top-20 size-64 rounded-full bg-seafoam-400/20 blur-3xl"
           aria-hidden
         />
         <div
@@ -122,8 +122,8 @@ export function HelpGuidePage() {
 
 function GuideBlock({ section, index }: { section: GuideSection; index: number }) {
   const toneRing =
-    section.tone === 'copper'
-      ? 'from-copper-100/80 to-white'
+    section.tone === 'seafoam'
+      ? 'from-seafoam-100/80 to-white'
       : section.tone === 'paper'
         ? 'from-paper-100 to-white'
         : 'from-ink-50 to-white';
@@ -213,7 +213,7 @@ function GuideFigure({ id, caption, arrows }: { id: string; caption: string; arr
 function GuideArrow({ arrow }: { arrow: GuideArrow }) {
   const chip =
     'inline-flex items-center gap-1 whitespace-nowrap rounded-full bg-ink-900 px-2 py-1 text-[10px] font-bold leading-none text-white shadow-[0_4px_12px_rgb(12_32_52/0.35)] ring-2 ring-white sm:text-[11px]';
-  const icon = 'size-3.5 shrink-0 text-copper-400 drop-shadow';
+  const icon = 'size-3.5 shrink-0 text-seafoam-400 drop-shadow';
   const place =
     arrow.from === 'top'
       ? 'flex -translate-x-1/2 -translate-y-full flex-col items-center pb-1'
@@ -229,7 +229,7 @@ function GuideArrow({ arrow }: { arrow: GuideArrow }) {
   return (
     <>
       <span
-        className="absolute size-2.5 -translate-x-1/2 -translate-y-1/2 rounded-full bg-copper-500 shadow-[0_0_0_3px_white,0_0_0_5px_rgb(217_119_6/0.45)]"
+        className="absolute size-2.5 -translate-x-1/2 -translate-y-1/2 rounded-full bg-seafoam-500 shadow-[0_0_0_3px_white,0_0_0_5px_rgb(92_192_185/0.45)]"
         style={at}
       />
       <span className={`absolute ${place}`} style={at}>

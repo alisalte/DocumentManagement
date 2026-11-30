@@ -714,7 +714,7 @@ export function DashboardHome({
           className="pointer-events-none absolute inset-0"
           style={{
             backgroundImage:
-              'radial-gradient(60rem 18rem at 100% 0%, rgb(99 102 241 / 0.10), transparent 60%), radial-gradient(30rem 14rem at 0% 100%, rgb(14 165 233 / 0.06), transparent 60%)',
+              'radial-gradient(60rem 18rem at 100% 0%, rgb(35 115 115 / 0.10), transparent 60%), radial-gradient(30rem 14rem at 0% 100%, rgb(139 127 224 / 0.06), transparent 60%)',
           }}
         />
         <div className="relative flex flex-col gap-5 p-5 sm:p-6 lg:flex-row lg:items-center lg:justify-between">

@@ -198,7 +198,7 @@ export function LegacySqlPanel({
                         aria-valuemin={0}
                         aria-valuemax={100}
                       >
-                        <div className="h-full bg-copper-600 transition-all" style={{ width: `${percent(copy)}%` }} />
+                        <div className="h-full bg-seafoam-600 transition-all" style={{ width: `${percent(copy)}%` }} />
                       </div>
                       <div className="mt-1 text-xs text-paper-600">
                         {formatNumber(percent(copy))}٪ · {formatNumber(copy.filesDone)} از {formatNumber(copy.filesTotal)}{' '}

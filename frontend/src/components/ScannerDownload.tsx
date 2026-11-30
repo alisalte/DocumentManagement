@@ -37,7 +37,7 @@ export function ScannerDownload({ className = '' }: { className?: string }) {
         دانلود مستقیم APK
       </a>
       {local && (
-        <p className="mt-2 text-xs leading-5 text-copper-600">
+        <p className="mt-2 text-xs leading-5 text-seafoam-600">
           گوشی به localhost دسترسی ندارد. این صفحه را با آی‌پی شبکه باز کنید، مثلاً http://192.168.1.10:8090
         </p>
       )}

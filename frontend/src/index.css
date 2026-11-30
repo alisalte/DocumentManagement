@@ -6,39 +6,40 @@
 @theme {
   --font-sans: 'Vazirmatn', 'Segoe UI', Tahoma, Arial, sans-serif;
 
-  /* Neutral surfaces and text (cool slate). Dark mode remaps these below. */
+  /* Fillo Pro — blue-gray surfaces (Limitless-style light theme). Dark mode remaps these below. */
   --color-paper-50: #ffffff;
-  --color-paper-100: #f5f6fa;
-  --color-paper-200: #e8eaf1;
-  --color-paper-300: #d7dae4;
-  --color-paper-400: #a2a8b8;
-  --color-paper-500: #6b7287;
-  --color-paper-600: #4a5165;
-  --color-paper-700: #363c4e;
-  --color-paper-800: #232837;
-  --color-paper-900: #131722;
+  --color-paper-100: #f2f5f9;
+  --color-paper-200: #e5eaf1;
+  --color-paper-300: #d6dde8;
+  --color-paper-400: #8b98ab;
+  --color-paper-500: #5a6a7f;
+  --color-paper-600: #47586c;
+  --color-paper-700: #3a4a5e;
+  --color-paper-800: #28344a;
+  --color-paper-900: #1a2332;
 
-  /* Brand indigo. ink-900 doubles as the main text color. */
-  --color-ink-50: #f0f2ff;
-  --color-ink-100: #e2e6ff;
-  --color-ink-200: #c9d0ff;
-  --color-ink-300: #a5b0fc;
-  --color-ink-400: #808cf8;
-  --color-ink-500: #6366f1;
-  --color-ink-600: #5048e5;
-  --color-ink-700: #4338ca;
-  --color-ink-800: #272a55;
-  --color-ink-900: #171a33;
-  --color-ink-950: #0e1022;
+  /* Brand teal. ink-900 doubles as the main text color (deep navy). */
+  --color-ink-50: #effafa;
+  --color-ink-100: #d8f1f1;
+  --color-ink-200: #b6e3e3;
+  --color-ink-300: #a8dadc;
+  --color-ink-400: #63b9b9;
+  --color-ink-500: #2d8b8b;
+  --color-ink-600: #237373;
+  --color-ink-700: #1e5d5d;
+  --color-ink-800: #243c46;
+  --color-ink-900: #1a2332;
+  --color-ink-950: #111824;
 
-  --color-copper-50: #fff7ed;
-  --color-copper-100: #ffedd5;
-  --color-copper-200: #fed7aa;
-  --color-copper-400: #fb923c;
-  --color-copper-500: #f97316;
-  --color-copper-600: #ea580c;
-  --color-copper-700: #c2410c;
-  --color-copper-800: #9a3412;
+  /* Seafoam: secondary accent for highlights, markers and progress. */
+  --color-seafoam-50: #f1faf9;
+  --color-seafoam-100: #def3f0;
+  --color-seafoam-200: #bfe7e2;
+  --color-seafoam-400: #8fd8d2;
+  --color-seafoam-500: #5cc0b9;
+  --color-seafoam-600: #379f98;
+  --color-seafoam-700: #2b807a;
+  --color-seafoam-800: #24625e;
 
   --radius-card: 1rem;
 
@@ -46,9 +47,9 @@
   --animate-fade-in: fade-in 0.3s cubic-bezier(0.2, 0.8, 0.2, 1) both;
   --animate-slide-in: slide-in 0.28s cubic-bezier(0.2, 0.8, 0.2, 1) both;
   --animate-pop-in: pop-in 0.18s cubic-bezier(0.2, 0.8, 0.2, 1) both;
-  --shadow-surface: 0 1px 2px rgb(16 24 40 / 0.04), 0 1px 3px rgb(16 24 40 / 0.04);
-  --shadow-elevated: 0 4px 8px -2px rgb(16 24 40 / 0.06), 0 16px 32px -8px rgb(16 24 40 / 0.14);
-  --shadow-brand: 0 1px 2px rgb(67 56 202 / 0.2), 0 4px 12px -2px rgb(80 72 229 / 0.35);
+  --shadow-surface: 0 1px 2px rgb(31 42 61 / 0.05), 0 8px 24px -12px rgb(31 42 61 / 0.12);
+  --shadow-elevated: 0 4px 8px -2px rgb(14 32 36 / 0.06), 0 16px 32px -8px rgb(14 32 36 / 0.14);
+  --shadow-brand: 0 1px 2px rgb(30 93 93 / 0.2), 0 4px 12px -2px rgb(35 115 115 / 0.35);
 }
 
 @keyframes progress {
@@ -116,7 +117,7 @@
   }
 
   ::selection {
-    background: rgb(99 102 241 / 0.22);
+    background: rgb(45 139 139 / 0.22);
   }
 
   /* Slim scrollbars for side panels and tables. */
@@ -169,7 +170,7 @@
   }
 
   .fillo-gradient-hover:hover {
-    background: linear-gradient(135deg, #7477f5 0%, var(--color-ink-500) 55%, var(--color-ink-600) 100%);
+    background: linear-gradient(135deg, #3fa6a6 0%, var(--color-ink-500) 55%, var(--color-ink-600) 100%);
   }
 
   .tabular-nums {
@@ -177,44 +178,44 @@
   }
 }
 
-/* Dark mode remaps paper surfaces. Brand blocks keep --color-ink-* (bg-ink-900 stays navy). */
+/* Dark mode remaps paper surfaces onto deep navy. Brand blocks keep --color-ink-* (bg-ink-900 stays navy). */
 html.dark {
   color-scheme: dark;
-  /* A dimmed dark: soft slate rather than near-black, so surfaces and borders stay readable. */
-  --color-paper-50: #272c3d;
-  --color-paper-100: #1e2232;
-  --color-paper-200: #373d52;
-  --color-paper-300: #485067;
-  --color-paper-400: #7c849b;
-  --color-paper-500: #a6adc2;
-  --color-paper-600: #c8cddb;
-  --color-paper-700: #dde0ea;
-  --color-paper-800: #eef0f5;
-  --color-paper-900: #f8f9fc;
+  /* A dimmed dark: deep ocean navy rather than near-black, so surfaces and borders stay readable. */
+  --color-paper-50: #232f3f;
+  --color-paper-100: #1a2332;
+  --color-paper-200: #33404f;
+  --color-paper-300: #465363;
+  --color-paper-400: #7c8b9b;
+  --color-paper-500: #a4b0be;
+  --color-paper-600: #c5cdd8;
+  --color-paper-700: #d9dfe8;
+  --color-paper-800: #edeff5;
+  --color-paper-900: #f6f8fb;
   --shadow-surface: 0 1px 2px rgb(0 0 0 / 0.18);
   --shadow-elevated: 0 4px 8px -2px rgb(0 0 0 / 0.25), 0 16px 32px -8px rgb(0 0 0 / 0.35);
 }
 
 /* Unlayered so these beat Tailwind text utilities. Do not retarget --color-ink-* or --color-white. */
 html.dark :is(.text-ink-900, .hover\:text-ink-900:hover) {
-  color: #f3f4f9;
+  color: #f1faee;
 }
 
 html.dark :is(.text-ink-800, .hover\:text-ink-800:hover) {
-  color: #e1e4f4;
+  color: #dceee6;
 }
 
 html.dark :is(.text-ink-700, .hover\:text-ink-700:hover) {
-  color: #b4bcfc;
+  color: #a8dadc;
 }
 
 /* Tinted brand backgrounds read as glare on dark surfaces; soften them. */
 html.dark :is(.bg-ink-50, .hover\:bg-ink-50:hover) {
-  background-color: rgb(99 102 241 / 0.12);
+  background-color: rgb(45 139 139 / 0.14);
 }
 
 html.dark :is(.bg-ink-100, .hover\:bg-ink-100:hover) {
-  background-color: rgb(99 102 241 / 0.2);
+  background-color: rgb(45 139 139 / 0.22);
 }
 
 html.dark .bg-ink-50\/60,
@@ -222,18 +223,81 @@ html.dark .hover\:bg-ink-50\/60:hover,
 html.dark .hover\:bg-ink-50\/70:hover,
 html.dark .bg-ink-50\/40,
 html.dark .hover\:bg-ink-50\/40:hover {
-  background-color: rgb(99 102 241 / 0.1);
+  background-color: rgb(45 139 139 / 0.1);
 }
 
 /* Brand accents on dimmed surfaces: lighter text for contrast, quieter rings. */
 html.dark :is(.text-ink-600, .hover\:text-ink-600:hover) {
-  color: #a5b0fc;
+  color: #7fcbc9;
 }
 
 html.dark :is(.ring-ink-100, .ring-ink-200, .ring-ink-200\/70) {
-  --tw-ring-color: rgb(129 140 248 / 0.25);
+  --tw-ring-color: rgb(99 196 190 / 0.25);
 }
 
 html.dark :is(.border-ink-200, .hover\:border-ink-200:hover, .border-ink-300, .hover\:border-ink-300:hover) {
-  border-color: rgb(129 140 248 / 0.4);
+  border-color: rgb(99 196 190 / 0.4);
+}
+
+/* ===== Fillo Pro: dark navy sidebar in both themes (Limitless-style admin) =====
+   Everything inside .app-sidebar reads its paper/ink tokens from this scope,
+   so the shared components (nav, tree, storage widget) adapt without changes. */
+.app-sidebar {
+  background: linear-gradient(180deg, #1a2332 0%, #111824 100%);
+  border-color: #33404f;
+
+  --color-paper-50: #232f3f;
+  --color-paper-100: #1e2938;
+  --color-paper-200: #33404f;
+  --color-paper-300: #465363;
+  --color-paper-400: #7c8b9b;
+  --color-paper-500: #9fb0c0;
+  --color-paper-600: #c5cdd8;
+  --color-paper-700: #d9dfe8;
+  --color-paper-800: #edeff5;
+  --color-paper-900: #f6f8fb;
+}
+
+.app-sidebar :is(.text-ink-900, .hover\:text-ink-900:hover) {
+  color: #f1faee;
+}
+
+.app-sidebar :is(.text-ink-800, .hover\:text-ink-800:hover) {
+  color: #dceee6;
+}
+
+.app-sidebar :is(.text-ink-700, .hover\:text-ink-700:hover) {
+  color: #a8dadc;
+}
+
+.app-sidebar :is(.bg-ink-50, .hover\:bg-ink-50:hover) {
+  background-color: rgb(45 139 139 / 0.16);
+}
+
+.app-sidebar :is(.bg-ink-100, .hover\:bg-ink-100:hover) {
+  background-color: rgb(45 139 139 / 0.24);
+}
+
+.app-sidebar :is(.text-ink-600, .hover\:text-ink-600:hover) {
+  color: #7fcbc9;
+}
+
+/* Sidebar inputs sit on navy: a quiet translucent well instead of bright gray. */
+.app-sidebar :is(input, select) {
+  background-color: rgb(255 255 255 / 0.06);
+  border-color: rgb(255 255 255 / 0.12);
+  color: #eef1f4;
+}
+
+.app-sidebar :is(input, select)::placeholder {
+  color: #64748a;
+}
+
+.app-sidebar :is(input, select):focus {
+  background-color: rgb(255 255 255 / 0.09);
+}
+
+/* Sidebar scrollbars stay on the dark track. */
+.app-sidebar * {
+  scrollbar-color: #465363 transparent;
 }

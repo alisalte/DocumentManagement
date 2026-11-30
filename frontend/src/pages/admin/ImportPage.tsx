@@ -194,7 +194,7 @@ export function ImportPage() {
             {selected.status === 'Validating' && (
               <div className="mt-3 space-y-1">
                 <div className="h-2 w-full overflow-hidden rounded-full bg-paper-200">
-                  <div className="h-full bg-copper-600 transition-all" style={{ width: `${progress(selected)}%` }} />
+                  <div className="h-full bg-seafoam-600 transition-all" style={{ width: `${progress(selected)}%` }} />
                 </div>
                 <p className="text-sm text-paper-700">
                   {i.validating}: {selected.validatedItems.toLocaleString('fa-IR')} {i.of}{' '}

@@ -41,7 +41,7 @@ export function LoginPage() {
           aria-hidden
           style={{
             backgroundImage:
-              'radial-gradient(ellipse 70% 55% at 85% 0%, rgb(129 140 248 / 0.45), transparent 60%), radial-gradient(ellipse 60% 45% at 0% 100%, rgb(14 165 233 / 0.22), transparent 55%), linear-gradient(160deg, #0e1022 0%, #1e1b4b 50%, #3730a3 100%)',
+              'radial-gradient(ellipse 70% 55% at 85% 0%, rgb(45 139 139 / 0.5), transparent 60%), radial-gradient(ellipse 60% 45% at 0% 100%, rgb(139 127 224 / 0.18), transparent 55%), linear-gradient(160deg, #111824 0%, #1a2332 50%, #1e5d5d 100%)',
           }}
         />
         <div

@@ -6,7 +6,7 @@ export type ChipColor = 'default' | 'primary' | 'secondary' | 'success' | 'warni
 const filledClasses: Record<ChipColor, string> = {
   default: 'bg-paper-200/70 text-paper-700',
   primary: 'bg-ink-50 text-ink-700 ring-1 ring-inset ring-ink-200/70',
-  secondary: 'bg-copper-100 text-copper-800',
+  secondary: 'bg-seafoam-100 text-seafoam-800',
   success: 'bg-emerald-50 text-emerald-700 ring-1 ring-inset ring-emerald-200/70 dark:bg-emerald-500/10 dark:text-emerald-300 dark:ring-emerald-500/20',
   warning: 'bg-amber-50 text-amber-800 ring-1 ring-inset ring-amber-200/70 dark:bg-amber-500/10 dark:text-amber-300 dark:ring-amber-500/20',
   error: 'bg-rose-50 text-rose-700 ring-1 ring-inset ring-rose-200/70 dark:bg-rose-500/10 dark:text-rose-300 dark:ring-rose-500/20',
@@ -15,7 +15,7 @@ const filledClasses: Record<ChipColor, string> = {
 const outlinedClasses: Record<ChipColor, string> = {
   default: 'border border-paper-300 bg-paper-50 text-paper-600 tabular-nums',
   primary: 'border border-ink-200 bg-paper-50 text-ink-700',
-  secondary: 'border border-copper-200 bg-paper-50 text-copper-700',
+  secondary: 'border border-seafoam-200 bg-paper-50 text-seafoam-700',
   success: 'border border-emerald-200 bg-paper-50 text-emerald-700',
   warning: 'border border-amber-200 bg-paper-50 text-amber-700',
   error: 'border border-rose-200 bg-paper-50 text-rose-700',
