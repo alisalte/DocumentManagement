@@ -3,6 +3,7 @@ import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { useEffect, useMemo, useRef, useState, type FormEvent } from 'react';
 import { Link as RouterLink, useLocation, useNavigate, useSearchParams } from 'react-router';
 import { FilePicker } from '../components/FilePicker';
+import { ScanDialog } from '../components/ScanDialog';
 import { DynamicForm } from '../components/metadata/DynamicForm';
 import { TagInput } from '../components/TagInput';
 import { api, ApiError, type CategoryNode, type Metadata, type UploadResult } from '../lib/api';
@@ -76,6 +77,15 @@ export function NewDocumentPage() {
   const [duplicates, setDuplicates] = useState<UploadResult['duplicates']>(incomingUpload?.duplicates ?? []);
   const [metadata, setMetadata] = useState<Metadata>({});
   const [fieldErrors, setFieldErrors] = useState<Record<string, string[]>>({});
+  const [scanOpen, setScanOpen] = useState(false);
+
+  /** A new file from the picker or the scan dialog replaces whatever was staged before. */
+  const acceptFile = (next: File | null) => {
+    setFile(next);
+    setStagedUpload(null);
+    setDuplicates([]);
+    if (next && !title) setTitle(next.name.replace(/\.[^.]+$/, ''));
+  };
 
   const staged = useRef<{ file: File; upload: UploadResult } | null>(null);
   const idempotencyKey = useRef(newIdempotencyKey());
@@ -212,15 +222,17 @@ export function NewDocumentPage() {
           <FilePicker
             file={file}
             staged={stagedUpload && !file ? { name: stagedUpload.fileName, size: stagedUpload.size } : null}
-            onChange={(next) => {
-              setFile(next);
-              setStagedUpload(null);
-              setDuplicates([]);
-              if (next && !title) setTitle(next.name.replace(/\.[^.]+$/, ''));
-            }}
+            onChange={acceptFile}
             progress={progress}
             disabled={busy}
           />
+
+          <div className="flex justify-center">
+            <Button variant="outline" size="sm" onClick={() => setScanOpen(true)} disabled={busy}>
+              اسکن از دستگاه اسکنر
+            </Button>
+          </div>
+          <ScanDialog open={scanOpen} onClose={() => setScanOpen(false)} onDone={acceptFile} />
 
           {stagedUpload && !file && duplicates.length === 0 && (
             <Alert severity="info">{t.stagedFromQuickUpload}</Alert>
