@@ -1,0 +1,403 @@
+using System.Collections.Concurrent;
+using NAPS2.Images;
+using NAPS2.Images.Gdi;
+using NAPS2.Images.Transforms;
+using NAPS2.Pdf;
+using NAPS2.Scan;
+
+// DMS Scan Agent: serves the DMS web app from this PC's loopback interface only.
+// Endpoints:
+//   GET  /ping                    → health/probe
+//   GET  /scanners                → list WIA/TWAIN scanners on this machine
+//   POST /scan                    → start a scan session (one ADF batch, or one flatbed page)
+//   POST /jobs/{id}/scan          → scan another batch into the same session
+//   POST /jobs/{id}/stop          → stop the running batch, keep scanned pages
+//   GET  /jobs/{id}               → state + page count (polled while scanning)
+//   GET  /jobs/{id}/pages/{n}     → page as JPEG (?thumb=1 for a small preview)
+//   POST /jobs/{id}/pdf           → { "pages": [0,2,3] } → multi-page PDF of the kept pages
+//   DELETE /jobs/{id}             → discard the session
+
+var port = int.TryParse(Environment.GetEnvironmentVariable("DMS_SCAN_PORT"), out var parsed) ? parsed : 18773;
+
+// The agent is meant to sit in the background (installed to run at logon). A second launch —
+// by the user or by a duplicate startup entry — just exits instead of fighting over the port.
+using var instance = new Mutex(true, "DmsScanAgent.SingleInstance", out var onlyInstance);
+if (!onlyInstance)
+{
+    return;
+}
+
+// WinExe has no console; keep a small log next to the exe for troubleshooting.
+var logPath = Path.Combine(
+    Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData),
+    "DmsScanAgent",
+    "agent.log");
+void Log(string message)
+{
+    try
+    {
+        Directory.CreateDirectory(Path.GetDirectoryName(logPath)!);
+        File.AppendAllText(logPath, $"{DateTime.Now:yyyy-MM-dd HH:mm:ss} {message}{Environment.NewLine}");
+    }
+    catch
+    {
+        // Logging must never take the agent down.
+    }
+}
+
+var builder = WebApplication.CreateBuilder(args);
+builder.WebHost.ConfigureKestrel(options => options.ListenLocalhost(port));
+builder.Logging.SetMinimumLevel(LogLevel.Warning);
+
+var app = builder.Build();
+
+app.Lifetime.ApplicationStarted.Register(() => Log($"listening on http://127.0.0.1:{port}"));
+AppDomain.CurrentDomain.UnhandledException += (_, args) =>
+    Log($"unhandled: {args.ExceptionObject}");
+
+// The web app is served from the DMS server, so cross-origin calls land here. Loopback
+// binding keeps the agent unreachable from the network; CORS stays open to any origin.
+// Access-Control-Allow-Private-Network answers Chrome's Private Network Access preflight.
+app.Use(async (context, next) =>
+{
+    context.Response.Headers["Access-Control-Allow-Origin"] =
+        context.Request.Headers.Origin.FirstOrDefault() ?? "*";
+    context.Response.Headers["Access-Control-Allow-Methods"] = "GET,POST,DELETE,OPTIONS";
+    context.Response.Headers["Access-Control-Allow-Headers"] = "Content-Type";
+    if (context.Request.Method == "OPTIONS")
+    {
+        context.Response.Headers["Access-Control-Allow-Private-Network"] = "true";
+        context.Response.StatusCode = StatusCodes.Status204NoContent;
+        return;
+    }
+    await next();
+});
+
+var jobs = new ConcurrentDictionary<string, ScanJob>();
+// One scanner batch at a time per machine; a second batch waits rather than fighting the driver.
+var scanLock = new SemaphoreSlim(1, 1);
+
+app.MapGet("/ping", () => Results.Json(new { name = "dms-scan-agent", version = 1 }));
+
+app.MapGet("/scanners", async () =>
+{
+    try
+    {
+        var devices = await ListDevices();
+        return Results.Json(devices.Select(d => new
+        {
+            id = d.ID,
+            name = d.Name,
+            driver = d.Driver.ToString().ToLowerInvariant(),
+        }));
+    }
+    catch (Exception error)
+    {
+        return Results.Json(new { error = error.Message }, statusCode: 500);
+    }
+});
+
+app.MapPost("/scan", (ScanRequest request) =>
+{
+    var job = new ScanJob();
+    jobs[job.Id] = job;
+    _ = RunBatch(job, request);
+    return Results.Json(new { jobId = job.Id });
+});
+
+app.MapPost("/jobs/{id}/scan", (string id, ScanRequest request) =>
+{
+    if (!jobs.TryGetValue(id, out var job)) return Results.NotFound();
+    _ = RunBatch(job, request);
+    return Results.Json(new { jobId = job.Id });
+});
+
+app.MapPost("/jobs/{id}/stop", (string id) =>
+{
+    if (!jobs.TryGetValue(id, out var job)) return Results.NotFound();
+    job.Cancel();
+    return Results.NoContent();
+});
+
+app.MapGet("/jobs/{id}", (string id) =>
+{
+    if (!jobs.TryGetValue(id, out var job)) return Results.NotFound();
+    return Results.Json(job.Info());
+});
+
+app.MapGet("/jobs/{id}/pages/{n}", (string id, int n, bool thumb) =>
+{
+    if (!jobs.TryGetValue(id, out var job)) return Results.NotFound();
+    ProcessedImage? page;
+    lock (job.Gate)
+    {
+        page = n >= 0 && n < job.Pages.Count ? job.Pages[n] : null;
+    }
+    if (page == null) return Results.NotFound();
+    try
+    {
+        var stream = new MemoryStream();
+        if (thumb)
+        {
+            // Small preview for the dialog grid; the full page stays intact for the PDF.
+            using var rendered = page.Render();
+            var scale = Math.Min(1.0, 700.0 / rendered.Width);
+            using var scaled = scale < 1.0 ? page.WithTransform(new ScaleTransform(scale), false) : null;
+            (scaled ?? page).Save(stream, ImageFileFormat.Jpeg);
+        }
+        else
+        {
+            page.Save(stream, ImageFileFormat.Jpeg);
+        }
+        return Results.File(stream.ToArray(), "image/jpeg");
+    }
+    catch (Exception error)
+    {
+        return Results.Json(new { error = error.Message }, statusCode: 500);
+    }
+});
+
+app.MapPost("/jobs/{id}/pdf", async (string id, PdfRequest request) =>
+{
+    if (!jobs.TryGetValue(id, out var job)) return Results.NotFound();
+    List<ProcessedImage> selected;
+    lock (job.Gate)
+    {
+        if (request.Pages.Count == 0 || request.Pages.Any(n => n < 0 || n >= job.Pages.Count))
+        {
+            return Results.BadRequest();
+        }
+        selected = request.Pages.Select(n => job.Pages[n]).ToList();
+    }
+    var path = Path.Combine(Path.GetTempPath(), $"dms-scan-{job.Id}.pdf");
+    try
+    {
+        var exporter = new PdfExporter(job.Context);
+        await exporter.Export(path, selected);
+        var bytes = await File.ReadAllBytesAsync(path);
+        return Results.File(bytes, "application/pdf", "scan.pdf");
+    }
+    catch (Exception error)
+    {
+        return Results.Json(new { error = error.Message }, statusCode: 500);
+    }
+    finally
+    {
+        try { File.Delete(path); } catch { /* temp cleanup is best-effort */ }
+    }
+});
+
+app.MapDelete("/jobs/{id}", (string id) =>
+{
+    if (!jobs.TryRemove(id, out var job)) return Results.NotFound();
+    job.Cancel();
+    job.DisposeSoon();
+    return Results.NoContent();
+});
+
+// Drop finished sessions after a while so a forgotten dialog does not hold scanned pages.
+_ = Task.Run(async () =>
+{
+    using var timer = new PeriodicTimer(TimeSpan.FromMinutes(1));
+    while (await timer.WaitForNextTickAsync())
+    {
+        foreach (var (id, job) in jobs)
+        {
+            if (job.Expired() && jobs.TryRemove(id, out var removed))
+            {
+                removed.Cancel();
+                removed.DisposeSoon();
+            }
+        }
+    }
+});
+
+app.Logger.LogInformation("DMS Scan Agent listening on http://127.0.0.1:{Port}", port);
+await app.RunAsync();
+return;
+
+static ScanningContext NewContext() => new(new GdiImageContext());
+
+static async Task<List<ScanDevice>> ListDevices()
+{
+    using var context = NewContext();
+    var controller = new ScanController(context);
+    var devices = new List<ScanDevice>();
+    // WIA covers modern USB scanners including ADF feeders; TWAIN adds older driver-only models.
+    // Each enumeration can take seconds and may fail when no driver of that kind is installed.
+    foreach (var driver in new[] { Driver.Wia, Driver.Twain })
+    {
+        try
+        {
+            await foreach (var device in controller.GetDevices(driver))
+            {
+                devices.Add(device);
+            }
+        }
+        catch
+        {
+            // No devices or driver problems for this kind — keep whatever the others found.
+        }
+    }
+    return devices;
+}
+
+async Task RunBatch(ScanJob job, ScanRequest request)
+{
+    job.Touch();
+    CancellationToken token;
+    lock (job.Gate)
+    {
+        job.State = "scanning";
+        job.Error = null;
+        job.BatchCts = new CancellationTokenSource();
+        token = job.BatchCts.Token;
+    }
+
+    await scanLock.WaitAsync();
+    try
+    {
+        using var context = NewContext();
+        var controller = new ScanController(context) { PropagateErrors = true };
+        var devices = new List<ScanDevice>();
+        foreach (var driver in new[] { Driver.Wia, Driver.Twain })
+        {
+            try
+            {
+                await foreach (var found in controller.GetDevices(driver).WithCancellation(token))
+                {
+                    devices.Add(found);
+                }
+            }
+            catch (OperationCanceledException) { throw; }
+            catch { /* keep looking through the other drivers */ }
+        }
+
+        var device = devices.FirstOrDefault(d => d.ID == request.DeviceId) ?? devices.FirstOrDefault();
+        if (device == null)
+        {
+            lock (job.Gate)
+            {
+                job.State = "error";
+                job.Error = "no-scanner";
+            }
+            Log("scan failed: no scanner found");
+            return;
+        }
+
+        var options = new ScanOptions
+        {
+            Device = device,
+            Dpi = request.Dpi is >= 75 and <= 1200 ? request.Dpi.Value : 300,
+            PaperSource = request.Source switch
+            {
+                "feeder" => PaperSource.Feeder,   // رولی: every sheet until the tray is empty
+                "flatbed" => PaperSource.Flatbed, // شیشه‌ای: a single page
+                _ => PaperSource.Auto,
+            },
+            BitDepth = request.Color switch
+            {
+                "gray" => BitDepth.Grayscale,
+                "bw" => BitDepth.BlackAndWhite,
+                _ => BitDepth.Color,
+            },
+        };
+
+        await foreach (var image in controller.Scan(options, token))
+        {
+            job.Touch();
+            lock (job.Gate)
+            {
+                job.Pages.Add(image);
+            }
+        }
+        lock (job.Gate)
+        {
+            job.State = "idle";
+        }
+    }
+    catch (OperationCanceledException)
+    {
+        lock (job.Gate)
+        {
+            job.State = "idle";
+        }
+    }
+    catch (Exception error)
+    {
+        lock (job.Gate)
+        {
+            job.State = "error";
+            job.Error = error.Message;
+        }
+        Log($"scan failed: {error.Message}");
+    }
+    finally
+    {
+        scanLock.Release();
+    }
+}
+
+sealed record ScanRequest(string? DeviceId, string? Source, int? Dpi, string? Color);
+
+sealed record PdfRequest(List<int> Pages);
+
+sealed class ScanJob : IDisposable
+{
+    public string Id { get; } = Guid.NewGuid().ToString("N");
+    public object Gate { get; } = new();
+    // The context that owns the scanned pages; kept alive for the whole session and used
+    // again by the PDF exporter.
+    public ScanningContext Context { get; } = new(new GdiImageContext());
+    public List<ProcessedImage> Pages { get; } = new();
+    public string State = "scanning";
+    public string? Error;
+    public CancellationTokenSource? BatchCts;
+    private DateTime _lastTouched = DateTime.UtcNow;
+
+    public void Touch() => _lastTouched = DateTime.UtcNow;
+
+    public void Cancel()
+    {
+        lock (Gate)
+        {
+            BatchCts?.Cancel();
+        }
+    }
+
+    public object Info()
+    {
+        lock (Gate)
+        {
+            return new { id = Id, state = State, error = Error, pageCount = Pages.Count };
+        }
+    }
+
+    public bool Expired()
+    {
+        lock (Gate)
+        {
+            // Sessions expire 15 minutes after the last activity, but never mid-scan.
+            return State != "scanning" && DateTime.UtcNow - _lastTouched > TimeSpan.FromMinutes(15);
+        }
+    }
+
+    // Disposal may run while a batch is still unwinding; defer slightly to avoid touching
+    // driver objects mid-transfer.
+    public void DisposeSoon() => _ = Task.Run(async () =>
+    {
+        await Task.Delay(TimeSpan.FromSeconds(5));
+        Dispose();
+    });
+
+    public void Dispose()
+    {
+        lock (Gate)
+        {
+            foreach (var page in Pages) page.Dispose();
+            Pages.Clear();
+            BatchCts?.Dispose();
+            Context.Dispose();
+        }
+    }
+}
