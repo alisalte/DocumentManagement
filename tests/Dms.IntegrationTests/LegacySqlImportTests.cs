@@ -69,6 +69,15 @@ public sealed class LegacySqlImportTests(DmsApiFactory factory)
         document.GetProperty("title").GetString().ShouldBe("نامه درخواست (فایل 2 از 2)");
         document.GetProperty("categoryName").GetString().ShouldBe($"پرونده {ids + 10} - قرارداد خرید");
 
+        // The legacy نوع پرونده became a published document type with the dynamic fields, created
+        // by the copy itself, and the case's field values landed in the document's metadata.
+        var types = await admin.GetFromJsonAsync<JsonElement>("/api/v1/document-types");
+        var legacyType = types.EnumerateArray().Single(type => type.GetProperty("code").GetString() == $"LEGACY-NOE-{ids + 40}");
+        legacyType.GetProperty("id").GetGuid().ShouldBe(document.GetProperty("documentTypeId").GetGuid());
+        var metadata = document.GetProperty("currentMetadata");
+        metadata.GetProperty("fild1").GetString().ShouldBe("مقدار داینامیک");
+        metadata.GetProperty("tedad_safhe").GetInt64().ShouldBe(12);
+
         // The password is nowhere in the database: not on the copy, not in the audit log.
         await using var connection = await factory.OpenConnectionAsync();
         await using var command = connection.CreateCommand();
@@ -187,7 +196,12 @@ public sealed class LegacySqlImportTests(DmsApiFactory factory)
                 new(values.ToDictionary(value => value.Column.ToLowerInvariant(), value => value.Value));
 
             var catalog = new LegacyArchiveCatalog();
-            catalog.Cases[Id(10)] = Row(("id", (decimal)(ids + 10)), ("MozoeParvandeh", "قرارداد خرید"));
+            catalog.Cases[Id(10)] = Row(
+                ("id", (decimal)(ids + 10)),
+                ("MozoeParvandeh", "قرارداد خرید"),
+                ("NoeParvandeh", (decimal)(ids + 40)),
+                ("Fild1", "مقدار داینامیک"),
+                ("TedadSafhe", 12m));
             catalog.Sanads[Id(100)] = Row(("id", (decimal)(ids + 100)), ("idSanad", (decimal)(ids + 10)), ("Mozoe", "نامه درخواست"), ("DateSanad", 14021201m));
             catalog.Samples[Id(3)] = Row(("ID", (decimal)(ids + 3)), ("Title", "فرم مرخصی"));
             catalog.Files.Add(new LegacyFileRow(LegacyArchiveMapper.FileSanad, Id(1), Id(100), null, Png.Length, null, Png.Length));

@@ -127,6 +127,7 @@ export const t = {
   allVersions: 'جستجو در نسخه‌های قبلی',
   allTypes: 'همه‌ی انواع',
   allCategories: 'همه‌ی پوشه‌ها',
+  allFiscalYears: 'همه‌ی سال‌های مالی',
   olderVersion: 'نسخه‌ی قبلی',
   draftVersion: 'پیش‌نویس',
 

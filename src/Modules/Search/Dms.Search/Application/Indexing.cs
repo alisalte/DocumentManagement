@@ -67,6 +67,7 @@ public static class SearchDocumentBuilder
             ["updated_at"] = document.UpdatedAt.ToString("O", CultureInfo.InvariantCulture),
             ["title"] = document.Title,
             ["indicator_number"] = document.IndicatorNumber,
+            ["fiscal_year"] = document.FiscalYear,
             ["description"] = document.Description,
             ["tags"] = new JsonArray(document.Tags.Select(tag => (JsonNode?)JsonValue.Create(tag)).ToArray()),
             ["file_name"] = version.FileName,

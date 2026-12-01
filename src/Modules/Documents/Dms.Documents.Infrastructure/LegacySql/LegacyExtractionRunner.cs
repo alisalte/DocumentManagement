@@ -3,9 +3,11 @@ using System.Diagnostics;
 using System.Security.Cryptography;
 using Dms.Application;
 using Dms.Audit.Contracts;
+using Dms.DocumentTypes.Contracts;
 using Dms.Documents.Application;
 using Dms.Documents.Contracts;
 using Dms.Documents.Domain;
+using Dms.SharedKernel;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Hosting;
@@ -117,6 +119,18 @@ public sealed class LegacyExtractionRunner(
             logger.LogInformation(
                 "Legacy SQL copy {Id}: {Files} files, {Bytes} bytes from {Target}.",
                 id, catalog.Files.Count, totalBytes, settings);
+
+            // Every legacy نوع پرونده needs a document type with the dynamic fields, or the
+            // manifest's metadata would fail validation. Created once, in the same transaction.
+            var legacyTypeIds = catalog.Cases.Values
+                .Select(row => LegacyArchiveMapper.Id(row["noeparvandeh"]))
+                .OfType<string>()
+                .Distinct(StringComparer.Ordinal)
+                .ToList();
+            if (legacyTypeIds.Count > 0)
+            {
+                await ProvisionLegacyTypesAsync(legacyTypeIds, snapshot.CreatedBy, warnings, stop);
+            }
 
             var parts = catalog.Files
                 .GroupBy(file => (file.Table, file.ParentId))
@@ -317,6 +331,39 @@ public sealed class LegacyExtractionRunner(
     }
 
     private static string? Join(List<string> warnings) => warnings.Count == 0 ? null : string.Join('\n', warnings);
+
+    /// <summary>
+    /// Creates one document type per legacy نوع پرونده, published with the fixed and dynamic case
+    /// fields, so the metadata in the manifest has a schema to be validated against. A failure
+    /// leaves a warning; the import itself then marks that type's items invalid with a clear error.
+    /// </summary>
+    private async Task ProvisionLegacyTypesAsync(
+        IReadOnlyList<string> legacyTypeIds,
+        UserId actor,
+        List<string> warnings,
+        CancellationToken stop)
+    {
+        await InScopeAsync(async services =>
+        {
+            var provisioner = services.GetRequiredService<IDocumentTypeProvisioner>();
+            foreach (var legacyTypeId in legacyTypeIds)
+            {
+                var code = LegacyArchiveMapper.TypeCodeFor(legacyTypeId);
+                var ensured = await provisioner.EnsurePublishedSchemaAsync(
+                    code,
+                    $"نوع پرونده {legacyTypeId} (سامانه قدیمی)",
+                    "هنگام ورود از سامانه قدیمی ساخته شد؛ برچسب فیلدها را با معنای واقعی هر فیلد اصلاح کنید.",
+                    LegacyArchiveMapper.LegacySchemaFields(),
+                    actor,
+                    stop);
+                if (ensured.IsFailure)
+                {
+                    warnings.Add($"Document type {code}: {ensured.Error.Code} {ensured.Error.Message}");
+                    logger.LogWarning("Legacy SQL copy: could not provision document type {Code}: {Error}", code, ensured.Error.Message);
+                }
+            }
+        });
+    }
 
     /// <summary>Loads, changes and commits the copy in its own short transaction.</summary>
     private async Task<LegacyExtraction?> UpdateAsync(

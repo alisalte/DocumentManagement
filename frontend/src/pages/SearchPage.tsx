@@ -7,6 +7,7 @@ import { Link as RouterLink, useSearchParams } from 'react-router';
 import { approvalLabels } from '../components/workflow/workflowStrings';
 import { api, type FacetBucket, type SearchHit } from '../lib/api';
 import { formatDateTime } from '../lib/dates';
+import { formatFiscalYear, useFiscalYear } from '../lib/fiscalYear';
 import { formatNumber } from '../lib/format';
 import { parseHighlight } from '../lib/highlight';
 import { describeError, t } from '../strings';
@@ -26,17 +27,23 @@ export function SearchPage() {
   const tag = params.get('tag');
   const allVersions = params.get('all') === '1';
   const inFile = params.get('file') === '1';
+  const yearParam = params.get('year');
   const page = Number(params.get('page') ?? '1') || 1;
 
   const [text, setText] = useState(q);
   useEffect(() => setText(q), [q]);
 
+  const { years, selectedYear } = useFiscalYear();
+  // No year in the address bar means the globally selected fiscal year; "all" opts out of the
+  // year filter and searches every year.
+  const fiscalYear = yearParam === 'all' ? null : Number(yearParam ?? selectedYear) || null;
+
   const categories = useQuery({ queryKey: ['categories'], queryFn: api.categories });
   const types = useQuery({ queryKey: ['document-types'], queryFn: api.documentTypes });
 
   const search = useQuery({
-    queryKey: ['search', q, categoryId, documentTypeId, tag, allVersions, inFile, page],
-    queryFn: () => api.search({ q, categoryId, documentTypeId, tag, allVersions, inFile: inFile || undefined, page, pageSize }),
+    queryKey: ['search', q, categoryId, documentTypeId, tag, allVersions, inFile, fiscalYear, page],
+    queryFn: () => api.search({ q, categoryId, documentTypeId, tag, allVersions, inFile: inFile || undefined, fiscalYear, page, pageSize }),
     placeholderData: keepPreviousData,
   });
 
@@ -65,7 +72,7 @@ export function SearchPage() {
     !!result &&
     !result.degraded &&
     ['category', 'documentType', 'tag'].some((key) => (result.facets[key]?.length ?? 0) > 0);
-  const activeFilters = [categoryId, documentTypeId, tag, allVersions || null, inFile || null].filter(Boolean).length;
+  const activeFilters = [categoryId, documentTypeId, tag, allVersions || null, inFile || null, yearParam].filter(Boolean).length;
 
   return (
     <div className="space-y-5">
@@ -94,7 +101,7 @@ export function SearchPage() {
             </Button>
           </div>
 
-          <div className="grid gap-3 border-t border-paper-200 pt-4 sm:grid-cols-2 lg:grid-cols-[minmax(0,14rem)_minmax(0,14rem)_1fr] lg:items-end">
+          <div className="grid gap-3 border-t border-paper-200 pt-4 sm:grid-cols-2 lg:grid-cols-[minmax(0,14rem)_minmax(0,14rem)_minmax(0,12rem)_1fr] lg:items-end">
             <Select
               label={t.category}
               size="sm"
@@ -129,6 +136,23 @@ export function SearchPage() {
               ))}
             </Select>
 
+            <Select
+              label={t.fiscalYear}
+              size="sm"
+              value={yearParam ?? ''}
+              onChange={(event) => update({ year: event.target.value || null })}
+            >
+              <option value="">{formatFiscalYear(selectedYear)}</option>
+              <option value="all">{t.allFiscalYears}</option>
+              {years
+                .filter((year) => year.year !== selectedYear)
+                .map((year) => (
+                  <option key={year.year} value={String(year.year)}>
+                    {formatFiscalYear(year.year)}
+                  </option>
+                ))}
+            </Select>
+
             <div className="flex flex-wrap items-center gap-x-5 gap-y-2 sm:col-span-2 lg:col-span-1 lg:h-9">
               <Switch
                 label={t.inFile}
@@ -150,7 +174,7 @@ export function SearchPage() {
               {activeFilters > 0 && (
                 <button
                   type="button"
-                  onClick={() => update({ category: null, type: null, tag: null, all: null, file: null })}
+                  onClick={() => update({ category: null, type: null, tag: null, all: null, file: null, year: null })}
                   className="rounded-md px-1.5 py-0.5 text-xs font-medium text-paper-500 transition-colors hover:bg-paper-200/70 hover:text-ink-900"
                 >
                   پاک کردن فیلترها

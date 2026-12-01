@@ -102,7 +102,8 @@ public static class SearchModule
         IReadOnlyList<MetadataFilterRequest>? Metadata,
         int? Page,
         int? PageSize,
-        bool InFile = false);
+        bool InFile = false,
+        int? FiscalYear = null);
 
     public sealed record ExtractedTextRequest(string Text);
 
@@ -124,12 +125,13 @@ public static class SearchModule
                 DateTimeOffset? to,
                 bool? allVersions,
                 bool? inFile,
+                int? fiscalYear,
                 int? page,
                 int? pageSize,
                 IDispatcher dispatcher,
                 CancellationToken ct) =>
             {
-                var query = new SearchDocumentsQuery(q, categoryId, documentTypeId, mimeType, tag, from, to, allVersions ?? false, null, page, pageSize, inFile ?? false);
+                var query = new SearchDocumentsQuery(q, categoryId, documentTypeId, mimeType, tag, from, to, allVersions ?? false, null, page, pageSize, inFile ?? false, fiscalYear);
                 return (await dispatcher.QueryAsync(query, ct)).ToHttpResult();
             })
             .WithSummary("Full-text search over titles, metadata and file content, limited to what the caller may see.");
@@ -148,7 +150,8 @@ public static class SearchModule
                     request.Metadata?.Select(filter => new MetadataFilter(filter.Field, filter.Op, filter.Value)).ToList(),
                     request.Page,
                     request.PageSize,
-                    request.InFile);
+                    request.InFile,
+                    request.FiscalYear);
                 return (await dispatcher.QueryAsync(query, ct)).ToHttpResult();
             })
             .WithSummary("Search with typed metadata conditions (eq, gt, gte, lt, lte, contains) within one document type.");

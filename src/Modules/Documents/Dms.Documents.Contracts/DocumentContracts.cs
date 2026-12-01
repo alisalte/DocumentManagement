@@ -160,6 +160,9 @@ public sealed record DocumentIndexData(
     IReadOnlyList<VersionIndexData> Versions)
 {
     public string? IndicatorNumber { get; init; }
+
+    /// <summary>The document's Jalali fiscal year; indexed so search can be limited to one year.</summary>
+    public int FiscalYear { get; init; }
 }
 
 /// <summary>The document a stored file belongs to, for showing OCR results to an administrator.</summary>
@@ -189,7 +192,12 @@ public sealed record TitleHit(Guid DocumentId, string Title, string? VersionLabe
 /// </summary>
 public interface IDocumentTitleSearch
 {
-    Task<(IReadOnlyList<TitleHit> Hits, int Total)> SearchAsync(string? text, int page, int pageSize, CancellationToken cancellationToken);
+    Task<(IReadOnlyList<TitleHit> Hits, int Total)> SearchAsync(
+        string? text,
+        int? fiscalYear,
+        int page,
+        int pageSize,
+        CancellationToken cancellationToken);
 }
 
 /// <summary>One version as other modules see it: enough to label it and to serve its file.</summary>

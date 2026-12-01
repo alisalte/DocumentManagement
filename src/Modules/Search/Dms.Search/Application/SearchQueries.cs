@@ -28,7 +28,9 @@ public sealed record SearchDocumentsQuery(
     IReadOnlyList<MetadataFilter>? Metadata,
     int? Page,
     int? PageSize,
-    bool InFile = false) : IQuery<Result<SearchResultDto>>;
+    bool InFile = false,
+    /// <summary>Limit hits to one Jalali fiscal year; null searches every year.</summary>
+    int? FiscalYear = null) : IQuery<Result<SearchResultDto>>;
 
 public sealed record SearchHitDto(
     Guid DocumentId,
@@ -165,6 +167,11 @@ public sealed class SearchDocumentsHandler(
         if (query.DocumentTypeId is { } typeId)
         {
             filters.Add(Term("document_type_id", typeId.ToString()));
+        }
+
+        if (query.FiscalYear is { } fiscalYear)
+        {
+            filters.Add(Term("fiscal_year", fiscalYear));
         }
 
         if (!string.IsNullOrWhiteSpace(query.MimeType))
@@ -502,7 +509,7 @@ public sealed class SearchDocumentsHandler(
 
     private async Task<SearchResultDto> DegradedAsync(SearchDocumentsQuery query, int page, int pageSize, CancellationToken cancellationToken)
     {
-        var (hits, total) = await titles.SearchAsync(query.Text, page, pageSize, cancellationToken);
+        var (hits, total) = await titles.SearchAsync(query.Text, query.FiscalYear, page, pageSize, cancellationToken);
         return new SearchResultDto(
             hits.Select(hit => new SearchHitDto(hit.DocumentId, Guid.Empty, hit.VersionLabel ?? string.Empty, hit.Title, hit.FileName, null, null, null, true, true, null, hit.UpdatedAt, [])).ToList(),
             total,

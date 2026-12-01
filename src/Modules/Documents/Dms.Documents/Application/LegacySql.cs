@@ -7,6 +7,7 @@ using System.Text.RegularExpressions;
 using Dms.Application;
 using Dms.Audit.Contracts;
 using Dms.Authorization.Contracts;
+using Dms.DocumentTypes.Contracts;
 using Dms.Documents.Contracts;
 using Dms.Documents.Domain;
 using Dms.SharedKernel;
@@ -197,6 +198,118 @@ public static partial class LegacyArchiveMapper
     public const string FilePeyvast = "tbl_FilePeyvast";
     public const string FilesSampleAsnad = "tbl_FilesSampleAsnad";
 
+    /// <summary>The catch-all type, seeded by the DocumentTypes module; used when a case has no نوع پرونده.</summary>
+    public const string GeneralDocumentType = "GENERAL";
+
+    /// <summary>
+    /// The old archive's dynamic case fields. tbl_Parvandeh misspells the third column («Flid3»);
+    /// the field code keeps the correct spelling. The labels are placeholders: after the import,
+    /// rename each field in the document type to what it means for that نوع پرونده.
+    /// </summary>
+    public static readonly (string Column, string Code, string LabelFa)[] DynamicFields =
+    [
+        ("fild1", "fild1", "فیلد ۱"),
+        ("fild2", "fild2", "فیلد ۲"),
+        ("flid3", "fild3", "فیلد ۳"),
+        ("fild4", "fild4", "فیلد ۴"),
+        ("fild5", "fild5", "فیلد ۵"),
+        ("fild6", "fild6", "فیلد ۶"),
+        ("fild7", "fild7", "فیلد ۷"),
+    ];
+
+    private static readonly (string Column, string Code)[] FixedDateFields =
+    [
+        ("dateparvandeh", "date_parvandeh"),
+        ("datesabt", "date_sabt"),
+    ];
+
+    /// <summary>Document type code a legacy نوع پرونده maps to when the job has no explicit mapping.</summary>
+    public static string TypeCodeFor(string legacyTypeId) => $"LEGACY-NOE-{legacyTypeId}";
+
+    /// <summary>
+    /// The schema every auto-created LEGACY-NOE-* type is published with: the fixed case fields
+    /// plus the seven dynamic ones. Codes and types must stay in sync with <see cref="CaseFields"/>.
+    /// </summary>
+    public static IReadOnlyList<FieldSchema> LegacySchemaFields()
+    {
+        var fields = new List<FieldSchema>
+        {
+            new() { Code = "shomare_daftar", Label = new LocalizedText("شماره دفتر"), Type = FieldType.Text, IsSearchable = true, ShowInList = true, DisplayOrder = 1 },
+            new() { Code = "date_parvandeh", Label = new LocalizedText("تاریخ پرونده"), Type = FieldType.Date, IsSearchable = true, IsSortable = true, ShowInList = true, DisplayOrder = 2 },
+            new() { Code = "date_sabt", Label = new LocalizedText("تاریخ ثبت"), Type = FieldType.Date, IsSortable = true, DisplayOrder = 3 },
+            new() { Code = "tabaghe_bandi", Label = new LocalizedText("طبقه‌بندی"), Type = FieldType.Text, IsSearchable = true, DisplayOrder = 4 },
+            new() { Code = "tedad_safhe", Label = new LocalizedText("تعداد صفحات"), Type = FieldType.Integer, DisplayOrder = 5 },
+            new() { Code = "sharh_parvandeh", Label = new LocalizedText("شرح پرونده"), Type = FieldType.LongText, DisplayOrder = 6 },
+        };
+        var order = 10;
+        foreach (var (_, code, label) in DynamicFields)
+        {
+            fields.Add(new FieldSchema
+            {
+                Code = code,
+                Label = new LocalizedText(label),
+                Type = FieldType.Text,
+                IsSearchable = true,
+                DisplayOrder = order++,
+            });
+        }
+
+        return fields;
+    }
+
+    /// <summary>
+    /// The document type code and metadata a file inherits from its case. Without a case row or a
+    /// legacy نوع پرونده the file stays a GENERAL document with no metadata, exactly as before.
+    /// </summary>
+    public static (string TypeCode, Dictionary<string, JsonElement>? Metadata) CaseFields(LegacyRow? caseRow)
+    {
+        if (caseRow is null || Id(caseRow["noeparvandeh"]) is not { } legacyType)
+        {
+            return (GeneralDocumentType, null);
+        }
+
+        var metadata = new Dictionary<string, JsonElement>(StringComparer.Ordinal);
+        foreach (var (column, code, _) in DynamicFields)
+        {
+            if (Text(caseRow[column]) is { } value)
+            {
+                metadata[code] = JsonSerializer.SerializeToElement(value);
+            }
+        }
+
+        if (Text(caseRow["shomaredaftar"]) is { } register)
+        {
+            metadata["shomare_daftar"] = JsonSerializer.SerializeToElement(register);
+        }
+
+        if (Text(caseRow["tabagebandi"]) is { } banding)
+        {
+            metadata["tabaghe_bandi"] = JsonSerializer.SerializeToElement(banding);
+        }
+
+        if (Text(caseRow["sharh"]) is { } note)
+        {
+            metadata["sharh_parvandeh"] = JsonSerializer.SerializeToElement(note);
+        }
+
+        foreach (var (column, code) in FixedDateFields)
+        {
+            if (ParseDate(caseRow[column]) is { } date)
+            {
+                metadata[code] = JsonSerializer.SerializeToElement(
+                    date.Gregorian.ToString("yyyy-MM-dd", CultureInfo.InvariantCulture));
+            }
+        }
+
+        if (Id(caseRow["tedadsafhe"]) is { } pages
+            && long.TryParse(pages, NumberStyles.Integer, CultureInfo.InvariantCulture, out var pageCount))
+        {
+            metadata["tedad_safhe"] = JsonSerializer.SerializeToElement(pageCount);
+        }
+
+        return (TypeCodeFor(legacyType), metadata.Count == 0 ? null : metadata);
+    }
+
     private static readonly PersianCalendar Persian = new();
 
     /// <summary>Same ids as scripts/legacy-export-sql-blobs.py, so either path skips what the other imported.</summary>
@@ -228,6 +341,7 @@ public static partial class LegacyArchiveMapper
         string title;
         string folder;
         var parentId = file.ParentId ?? "?";
+        LegacyRow? caseRow = null;
 
         switch (file.Table)
         {
@@ -235,7 +349,9 @@ public static partial class LegacyArchiveMapper
             {
                 var sanad = catalog.Sanads.GetValueOrDefault(parentId);
                 title = Text(file.Sharh) ?? Text(sanad?["mozoe"]) ?? $"سند {parentId}";
-                folder = CaseFolder(catalog, Id(sanad?["idsanad"]));
+                var caseId = Id(sanad?["idsanad"]);
+                folder = CaseFolder(catalog, caseId);
+                caseRow = caseId is null ? null : catalog.Cases.GetValueOrDefault(caseId);
                 if (sanad is not null)
                 {
                     created = AddSanadLines(catalog, sanad, lines);
@@ -252,7 +368,9 @@ public static partial class LegacyArchiveMapper
                 title = Text(file.Sharh)
                     ?? Text(peyvast?["title"])
                     ?? $"پیوست {parentId}" + (sanadId is null ? string.Empty : $" سند {sanadId}");
-                folder = CaseFolder(catalog, Id(sanad?["idsanad"]));
+                var caseId = Id(sanad?["idsanad"]);
+                folder = CaseFolder(catalog, caseId);
+                caseRow = caseId is null ? null : catalog.Cases.GetValueOrDefault(caseId);
                 if (sanadId is not null)
                 {
                     var subject = Text(sanad?["mozoe"]);
@@ -302,13 +420,15 @@ public static partial class LegacyArchiveMapper
         }
 
         var text = string.Join('\n', lines);
+        var (typeCode, metadata) = CaseFields(caseRow);
         return new LegacyManifestEntry
         {
             SourceId = SourceId(file),
             Title = Truncate(title, 300),
             Description = Truncate(text, 4000),
             CategoryPath = folder,
-            DocumentTypeCode = "GENERAL",
+            DocumentTypeCode = typeCode,
+            Metadata = metadata,
             File = relativePath,
             FileName = fileName,
             ContentType = contentType,

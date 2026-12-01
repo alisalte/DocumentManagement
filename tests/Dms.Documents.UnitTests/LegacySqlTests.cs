@@ -139,6 +139,70 @@ public sealed class LegacyArchiveMapperTests
         parsed.Value.Source.ShouldBe("archive-saman");
         parsed.Value.Entries.Single().Title.ShouldBe("نامه درخواست");
     }
+
+    private static LegacyArchiveCatalog TypedCatalog()
+    {
+        var catalog = Catalog();
+        catalog.Cases["10"] = Row(
+            ("id", 10m),
+            ("ShomareParvandeh", 345m),
+            ("MozoeParvandeh", "قرارداد خرید"),
+            ("NoeParvandeh", 4m),
+            ("Fild1", "مقدار اول"),
+            ("Flid3", "مقدار سوم"),
+            ("fild5", "  "),
+            ("ShomareDaftar", 77m),
+            ("TabageBandi", "عادی"),
+            ("DateParvandeh", 13980618m),
+            ("TedadSafhe", 12m),
+            ("Sharh", "شرح پرونده"));
+        return catalog;
+    }
+
+    [Fact]
+    public void A_case_with_a_legacy_type_maps_to_a_legacy_document_type_with_dynamic_metadata()
+    {
+        var entry = Map(TypedCatalog(), new LegacyFileRow(LegacyArchiveMapper.FileSanad, "1", "100", null, null, null, 10));
+
+        entry.DocumentTypeCode.ShouldBe("LEGACY-NOE-4");
+        var metadata = entry.Metadata.ShouldNotBeNull();
+        metadata["fild1"].GetString().ShouldBe("مقدار اول");
+        metadata["fild3"].GetString().ShouldBe("مقدار سوم"); // the old table misspells the column «Flid3»
+        metadata.ContainsKey("fild5").ShouldBeFalse("blank values are left out");
+        metadata["shomare_daftar"].GetString().ShouldBe("77");
+        metadata["tabaghe_bandi"].GetString().ShouldBe("عادی");
+        metadata["date_parvandeh"].GetString().ShouldBe("2019-09-09"); // 1398/06/18 Jalali
+        metadata["tedad_safhe"].GetInt64().ShouldBe(12);
+        metadata["sharh_parvandeh"].GetString().ShouldBe("شرح پرونده");
+    }
+
+    [Fact]
+    public void Attachments_inherit_the_type_and_metadata_of_their_sanads_case()
+    {
+        var entry = Map(TypedCatalog(), new LegacyFileRow(LegacyArchiveMapper.FilePeyvast, "1", "7", null, null, null, 10));
+
+        entry.DocumentTypeCode.ShouldBe("LEGACY-NOE-4");
+        entry.Metadata.ShouldNotBeNull()["fild1"].GetString().ShouldBe("مقدار اول");
+    }
+
+    [Fact]
+    public void A_case_without_a_legacy_type_stays_a_general_document_without_metadata()
+    {
+        var entry = Map(Catalog(), new LegacyFileRow(LegacyArchiveMapper.FileSanad, "1", "100", null, null, null, 10));
+
+        entry.DocumentTypeCode.ShouldBe("GENERAL");
+        entry.Metadata.ShouldBeNull();
+    }
+
+    [Fact]
+    public void The_provisioned_schema_defines_every_metadata_field_the_mapper_emits()
+    {
+        var entry = Map(TypedCatalog(), new LegacyFileRow(LegacyArchiveMapper.FileSanad, "1", "100", null, null, null, 10));
+
+        var codes = LegacyArchiveMapper.LegacySchemaFields().Select(field => field.Code).ToHashSet(StringComparer.Ordinal);
+        entry.Metadata.ShouldNotBeNull().Keys.All(codes.Contains).ShouldBeTrue();
+        LegacyArchiveMapper.DynamicFields.Select(field => field.Code).All(codes.Contains).ShouldBeTrue();
+    }
 }
 
 public sealed class FileSignatureTests

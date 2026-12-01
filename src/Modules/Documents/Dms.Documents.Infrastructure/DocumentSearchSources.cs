@@ -74,6 +74,7 @@ public sealed class DocumentIndexSource(DocumentsDbContext context) : IDocumentI
                 .ToList())
         {
             IndicatorNumber = document.IndicatorNumber,
+            FiscalYear = document.FiscalYear,
         };
     }
 
@@ -136,10 +137,15 @@ public sealed class DocumentIndexSource(DocumentsDbContext context) : IDocumentI
 /// <summary>Degraded search over title, description, and file name, with the browser's access rules.</summary>
 public sealed class DocumentTitleSearch(IDispatcher dispatcher) : IDocumentTitleSearch
 {
-    public async Task<(IReadOnlyList<TitleHit> Hits, int Total)> SearchAsync(string? text, int page, int pageSize, CancellationToken cancellationToken)
+    public async Task<(IReadOnlyList<TitleHit> Hits, int Total)> SearchAsync(
+        string? text,
+        int? fiscalYear,
+        int page,
+        int pageSize,
+        CancellationToken cancellationToken)
     {
         var result = await dispatcher.QueryAsync(
-            new ListDocumentsQuery(null, false, text, null, page, pageSize),
+            new ListDocumentsQuery(null, false, text, null, page, pageSize, fiscalYear),
             cancellationToken);
 
         if (result.IsFailure)

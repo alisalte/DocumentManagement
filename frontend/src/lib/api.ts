@@ -504,6 +504,8 @@ export interface SearchParams {
   allVersions?: boolean;
   /** Match a fragment inside the file text, including OCR. */
   inFile?: boolean;
+  /** Limit to one Jalali fiscal year; omitted searches every year. */
+  fiscalYear?: number | null;
   page?: number;
   pageSize?: number;
 }

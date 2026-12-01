@@ -165,6 +165,7 @@ public sealed class OpenSearchEngine : ISearchEngine
             ["properties"] = new JsonObject
             {
                 ["indicator_number"] = new JsonObject { ["type"] = "keyword", ["normalizer"] = "kw_lower" },
+                ["fiscal_year"] = new JsonObject { ["type"] = "integer" },
             },
         };
         using var response = await _http.PutAsJsonAsync($"{Alias}/_mapping", body, cancellationToken);
@@ -321,6 +322,7 @@ internal static class IndexDefinition
           "created_at": { "type": "date" },
           "updated_at": { "type": "date" },
           "indicator_number": { "type": "keyword", "normalizer": "kw_lower" },
+          "fiscal_year": { "type": "integer" },
           "title": { "type": "text", "analyzer": "fa", "fields": { "joined": { "type": "text", "analyzer": "fa_joined" }, "en": { "type": "text", "analyzer": "fa_en" }, "raw": { "type": "keyword", "ignore_above": 512 } } },
           "description": { "type": "text", "analyzer": "fa" },
           "tags": { "type": "keyword", "fields": { "text": { "type": "text", "analyzer": "fa" } } },

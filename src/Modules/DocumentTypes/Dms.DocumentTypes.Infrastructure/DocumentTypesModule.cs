@@ -27,6 +27,7 @@ public static class DocumentTypesModule
         services.AddScoped<IAuditNameSource, DocumentTypeAuditNames>();
         services.AddScoped<IDocumentTypeRepository, DocumentTypeRepository>();
         services.AddScoped<IDocumentTypeCatalog, DocumentTypeCatalog>();
+        services.AddScoped<IDocumentTypeProvisioner, DocumentTypeProvisioner>();
         services.AddSingleton<PublishedSchemaCache>();
         services.AddScoped<IndicatorPatternPolicy>();
         services.AddScoped<IQueryHandler<GetIndicatorSettingsQuery, Result<IndicatorSettingsDto>>, GetIndicatorSettingsHandler>();

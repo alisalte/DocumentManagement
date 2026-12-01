@@ -38,7 +38,14 @@ public sealed class SqlServerLegacyArchive(IOptions<LegacySqlOptions> options, I
     /// <summary>Columns read from the lookup tables (the old tbl_User, with its passwords, is never read).</summary>
     private static readonly Dictionary<string, string[]> CatalogColumns = new(StringComparer.OrdinalIgnoreCase)
     {
-        ["tbl_Parvandeh"] = ["id", "ShomareParvandeh", "MozoeParvandeh", "KholaseParvandeh"],
+        // The case row also carries the case's fixed details and the dynamic fields (Fild1..fild7;
+        // the old table misspells the third one) whose meaning depends on NoeParvandeh.
+        ["tbl_Parvandeh"] =
+        [
+            "id", "ShomareParvandeh", "MozoeParvandeh", "KholaseParvandeh",
+            "DateSabt", "ShomareDaftar", "DateParvandeh", "TabageBandi", "TedadSafhe", "Sharh", "NoeParvandeh",
+            "Fild1", "Fild2", "Flid3", "fild4", "fild5", "fild6", "fild7",
+        ],
         ["tbl_ParvandehSanadPeyvaste3"] =
             ["id", "idSanad", "Mozoe", "ShomareName", "SanadNumber", "DateSanad", "TarikhSabt", "IDErsalKonnadeh", "IDDaryaftKonnadeh", "SharhPeyvast"],
         ["tbl_PeyvasteSanad"] = ["ID", "IDSanad", "Title", "Sharh", "DatePeyvast", "DateSabt"],
@@ -239,6 +246,12 @@ public sealed class SqlServerLegacyArchive(IOptions<LegacySqlOptions> options, I
                 };
 
                 var columns = await ExistingColumnsAsync(table, CatalogColumns[table], cancellationToken);
+                if (columns.Count == 0)
+                {
+                    catalog.Warnings.Add($"{table} has none of the expected columns; its details are left out of titles and descriptions.");
+                    continue;
+                }
+
                 var select = string.Join(", ", columns.Select(column => $"[{column}]"));
                 await using var command = new SqlCommand($"SELECT {select} FROM [dbo].[{table}]", connection)
                 {

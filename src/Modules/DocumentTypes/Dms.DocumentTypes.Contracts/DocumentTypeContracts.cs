@@ -262,3 +262,21 @@ public interface IDocumentTypeCatalog
         JsonElement? metadata,
         CancellationToken cancellationToken);
 }
+
+/// <summary>
+/// System-side type creation for imports: a legacy archive can name types the registry does not
+/// know yet. Goes through the same domain and design validation as the admin UI, but without the
+/// interactive permission check — the caller (the legacy import) is already gated by IMPORT_MANAGE.
+/// An existing code is never rewritten: an administrator may have designed that type by hand.
+/// </summary>
+public interface IDocumentTypeProvisioner
+{
+    /// <summary>Creates the type and publishes the given schema when the code is unknown; otherwise a no-op.</summary>
+    Task<Result> EnsurePublishedSchemaAsync(
+        string code,
+        string name,
+        string? description,
+        IReadOnlyList<FieldSchema> fields,
+        UserId? actor,
+        CancellationToken cancellationToken);
+}
