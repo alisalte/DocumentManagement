@@ -49,6 +49,7 @@ services:
   # 4.10. The API and the worker connect as dms_app, so they cannot alter or empty the audit log.
   migrator:
     build:
+      network: host
       context: ..
       dockerfile: deploy/Dockerfile
       args:
@@ -75,6 +76,7 @@ services:
 
   api:
     build:
+      network: host
       context: ..
       dockerfile: deploy/Dockerfile
       args:
@@ -190,6 +192,7 @@ services:
   tika:
     profiles: ["search"]
     build:
+      network: host
       context: ./tika
       args:
         TIKA_IMAGE: ${TIKA_IMAGE:-apache/tika:3.2.3.0-full}
@@ -218,6 +221,7 @@ services:
   apk:
     profiles: ["apk", "mobile"]
     build:
+      network: host
       context: ../mobile
       dockerfile: ../deploy/apk.Dockerfile
       args:
@@ -233,6 +237,7 @@ services:
   # when the apk profile has been run at least once.
   web:
     build:
+      network: host
       context: ../frontend
       dockerfile: ../deploy/frontend.Dockerfile
       additional_contexts:
@@ -256,6 +261,7 @@ services:
   scanner:
     profiles: ["scanner", "mobile"]
     build:
+      network: host
       context: ../mobile
       dockerfile: ../deploy/scanner.Dockerfile
       additional_contexts:
