@@ -1,11 +1,11 @@
 import { useQuery, useQueryClient } from '@tanstack/react-query';
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import { Alert, Button, Card, Checkbox, Dialog, Table, TBody, TD, TH, THead, TR, TextField } from '../../components/ui';
-import { api, type LegacyArchiveProbe, type LegacyExtraction, type LegacySqlConnection } from '../../lib/api';
+import { api, ApiError, type LegacyArchiveProbe, type LegacyExtraction, type LegacySqlConnection } from '../../lib/api';
 import { formatDateTime } from '../../lib/dates';
 import { formatBytes, formatNumber } from '../../lib/format';
 import { describeError } from '../../strings';
-import { describeLegacyError, legacy, legacyErrors, legacyStatusLabel } from './importStrings';
+import { backfill, describeLegacyError, legacy, legacyErrors, legacyStatusLabel } from './importStrings';
 
 function describe(caught: unknown): string {
   const code = caught && typeof caught === 'object' && 'code' in caught ? String((caught as { code?: string }).code) : '';
@@ -379,7 +379,273 @@ export function LegacySqlPanel({
           }}
         />
       )}
+
+      <BackfillSection latest={copies.data?.[0]} onNotice={onNotice} />
     </Card>
+  );
+}
+
+const backfillTerminal = ['Completed', 'Failed', 'Cancelled'];
+
+/**
+ * The fields & category backfill: re-reads the old archive's metadata and grouping tree onto
+ * the documents that were already imported, started with a button instead of a console command.
+ */
+function BackfillSection({
+  latest,
+  onNotice,
+}: {
+  latest?: LegacyExtraction;
+  onNotice: (message: string) => void;
+}) {
+  const queryClient = useQueryClient();
+  const [form, setForm] = useState({ server: '', database: 'ArchiveSaman', user: '', password: '' });
+  const [error, setError] = useState<string | null>(null);
+  const [busy, setBusy] = useState(false);
+
+  // Prefill the connection from the most recent copy; the password is never stored.
+  useEffect(() => {
+    if (!latest) return;
+    setForm((current) => ({
+      ...current,
+      server: current.server || latest.server,
+      database: current.database === 'ArchiveSaman' && latest.database ? latest.database : current.database,
+      user: current.user || latest.sqlUser || '',
+    }));
+  }, [latest]);
+
+  const status = useQuery({
+    queryKey: ['legacy-backfill'],
+    queryFn: api.imports.legacySql.backfillStatus,
+    refetchInterval: (query) =>
+      query.state.data && !backfillTerminal.includes(query.state.data.phase) ? 2_000 : 15_000,
+  });
+
+  const current = status.data ?? null;
+  const running = current !== null && !backfillTerminal.includes(current.phase);
+
+  const start = async (dryRun: boolean) => {
+    if (!dryRun && !window.confirm(backfill.confirmRun)) return;
+    setBusy(true);
+    setError(null);
+    try {
+      await api.imports.legacySql.backfillStart({
+        server: form.server.trim(),
+        database: form.database.trim(),
+        user: form.user.trim() || null,
+        password: form.password || null,
+        encrypt: true,
+        trustServerCertificate: true,
+        dryRun,
+      });
+      // The password leaves the browser's memory with the form.
+      setForm((currentForm) => ({ ...currentForm, password: '' }));
+      onNotice(backfill.started);
+      await queryClient.invalidateQueries({ queryKey: ['legacy-backfill'] });
+    } catch (caught) {
+      setError(
+        caught instanceof ApiError && caught.code === 'legacy_backfill.already_running'
+          ? backfill.alreadyRunning
+          : describe(caught),
+      );
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  const cancel = async () => {
+    if (!window.confirm(backfill.confirmStop)) return;
+    setBusy(true);
+    try {
+      await api.imports.legacySql.backfillCancel();
+      onNotice(backfill.stopped);
+      await queryClient.invalidateQueries({ queryKey: ['legacy-backfill'] });
+    } catch (caught) {
+      setError(describe(caught));
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  const ready = form.server.trim() && form.database.trim();
+  const percent =
+    current && current.sanadsTotal > 0
+      ? Math.min(100, Math.floor((current.sanadsProcessed / current.sanadsTotal) * 100))
+      : 0;
+
+  return (
+    <div className="mt-6 border-t border-paper-200 pt-4">
+      <h3 className="text-base font-semibold text-ink-900">{backfill.title}</h3>
+      <p className="mt-1 text-sm text-paper-600">{backfill.subtitle}</p>
+
+      <div className="mt-3 grid gap-3 sm:grid-cols-2">
+        <TextField
+          label={legacy.server}
+          value={form.server}
+          dir="ltr"
+          required
+          onChange={(event) => setForm({ ...form, server: event.target.value })}
+        />
+        <TextField
+          label={legacy.database}
+          value={form.database}
+          dir="ltr"
+          required
+          onChange={(event) => setForm({ ...form, database: event.target.value })}
+        />
+        <TextField
+          label={legacy.user}
+          value={form.user}
+          dir="ltr"
+          autoComplete="off"
+          onChange={(event) => setForm({ ...form, user: event.target.value })}
+        />
+        <TextField
+          label={legacy.password}
+          helperText={backfill.passwordHint}
+          type="password"
+          value={form.password}
+          dir="ltr"
+          autoComplete="new-password"
+          onChange={(event) => setForm({ ...form, password: event.target.value })}
+        />
+      </div>
+
+      {error && (
+        <Alert severity="error" className="mt-3">
+          {error}
+        </Alert>
+      )}
+
+      <div className="mt-3 flex flex-wrap gap-2">
+        <Button variant="outline" disabled={busy || running || !ready} onClick={() => void start(true)}>
+          {backfill.dryRun}
+        </Button>
+        <Button disabled={busy || running || !ready} onClick={() => void start(false)}>
+          {backfill.run}
+        </Button>
+      </div>
+
+      {current && (
+        <div className="mt-4 rounded-lg border border-paper-200 bg-paper-50 p-3">
+          <div className="flex flex-wrap items-center justify-between gap-2">
+            <div className="text-sm font-medium text-ink-900">
+              {backfill.statusTitle} — {backfill.phaseLabel(current.phase)}
+              {current.dryRun && (
+                <span className="ms-2 rounded bg-seafoam-100 px-1.5 py-0.5 text-xs text-seafoam-800">
+                  {backfill.dryRunBadge}
+                </span>
+              )}
+            </div>
+            <div className="text-xs text-paper-500" dir="ltr">
+              {current.target} · {formatDateTime(current.startedAt)}
+            </div>
+          </div>
+
+          <div className="mt-2 text-xs text-paper-600">
+            {backfill.matched(formatNumber(current.matchedDocuments), formatNumber(current.matchedSanads))}
+            {' · '}
+            {backfill.remaining(formatNumber(current.sanadsTotal))}
+          </div>
+
+          {current.phase === 'Applying' && (
+            <>
+              <div
+                className="mt-2 h-2 w-full overflow-hidden rounded bg-paper-200"
+                role="progressbar"
+                aria-valuenow={percent}
+                aria-valuemin={0}
+                aria-valuemax={100}
+              >
+                <div className="h-full bg-seafoam-600 transition-all" style={{ width: `${percent}%` }} />
+              </div>
+              <div className="mt-1 text-xs text-paper-600">
+                {backfill.progress(formatNumber(current.sanadsProcessed), formatNumber(current.sanadsTotal))} (
+                {formatNumber(percent)}٪)
+              </div>
+            </>
+          )}
+
+          <div className="mt-2 flex flex-wrap gap-x-4 gap-y-1 text-xs text-paper-600">
+            <span>
+              {current.dryRun ? backfill.metadataWould : backfill.metadata}:{' '}
+              {formatNumber(current.dryRun ? current.fieldsWouldAdd : current.metadataDone)}
+            </span>
+            <span>
+              {backfill.moves}: {formatNumber(current.categoryMoves)}
+            </span>
+            <span>
+              {backfill.skipped}: {formatNumber(current.skipped)}
+            </span>
+            <span>
+              {backfill.failed}: {formatNumber(current.failed)}
+            </span>
+            {current.typesExtended > 0 && (
+              <span>
+                {backfill.types}: {formatNumber(current.typesExtended)}
+              </span>
+            )}
+            {current.foldersCreated > 0 && (
+              <span>
+                {backfill.foldersCreated}: {formatNumber(current.foldersCreated)}
+              </span>
+            )}
+            {current.foldersMoved > 0 && (
+              <span>
+                {backfill.foldersMoved}: {formatNumber(current.foldersMoved)}
+              </span>
+            )}
+          </div>
+
+          {current.sampleFolders.length > 0 && (
+            <details className="mt-2 text-xs text-paper-600">
+              <summary className="cursor-pointer">{backfill.sampleFolders}</summary>
+              <pre className="whitespace-pre-wrap" dir="ltr">
+                {current.sampleFolders.join('\n')}
+              </pre>
+            </details>
+          )}
+
+          {current.phase === 'Completed' && current.emptyOldFolders > 0 && (
+            <p className="mt-2 text-xs text-paper-600">
+              {backfill.emptyOld(formatNumber(current.emptyOldFolders))}
+              {current.emptyOldFolderNames.length > 0 && (
+                <span className="block" dir="rtl">
+                  {current.emptyOldFolderNames.slice(0, 5).join(' · ')}
+                </span>
+              )}
+            </p>
+          )}
+
+          {current.error && (
+            <Alert severity="error" className="mt-2">
+              {backfill.error}: {current.error}
+            </Alert>
+          )}
+
+          {current.failures.length > 0 && (
+            <details className="mt-2 text-xs text-red-700" open={current.phase === 'Failed'}>
+              <summary className="cursor-pointer">
+                {backfill.failures} ({formatNumber(current.failed)})
+              </summary>
+              <ul className="mt-1 list-disc ps-5">
+                {current.failures.map((failure) => (
+                  <li key={failure}>{failure}</li>
+                ))}
+              </ul>
+            </details>
+          )}
+
+          {running && (
+            <div className="mt-3">
+              <Button size="sm" variant="ghost" disabled={busy || current.cancelRequested} onClick={() => void cancel()}>
+                {legacy.stop}
+              </Button>
+            </div>
+          )}
+        </div>
+      )}
+    </div>
   );
 }
 

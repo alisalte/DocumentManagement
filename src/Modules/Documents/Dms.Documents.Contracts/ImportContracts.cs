@@ -100,3 +100,35 @@ public enum LegacyExtractionStatus
     Failed,
     Cancelled,
 }
+
+/// <summary>Live status of the legacy fields/category backfill started from the admin page.</summary>
+/// <param name="Phase">Starting | ReadingCatalog | Matching | ExtendingSchemas | Applying | Reporting | Completed | Failed | Cancelled.</param>
+public sealed record LegacyBackfillStatusDto(
+    string Phase,
+    bool DryRun,
+    string Target,
+    DateTimeOffset StartedAt,
+    DateTimeOffset? FinishedAt,
+    int CatalogSanads,
+    int CatalogCases,
+    int IndexRows,
+    int MatchedDocuments,
+    int MatchedSanads,
+    int MissingDocuments,
+    int SanadsTotal,
+    int SanadsProcessed,
+    int MetadataDone,
+    int CategoryMoves,
+    int Skipped,
+    int Failed,
+    int TypesExtended,
+    int FieldsAdded,
+    int FieldsWouldAdd,
+    int FoldersCreated,
+    int FoldersMoved,
+    int EmptyOldFolders,
+    bool CancelRequested,
+    string? Error,
+    IReadOnlyList<string> Failures,
+    IReadOnlyList<string> SampleFolders,
+    IReadOnlyList<string> EmptyOldFolderNames);

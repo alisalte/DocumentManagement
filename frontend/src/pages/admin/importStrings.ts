@@ -135,6 +135,56 @@ export const legacyStatusLabels: Record<string, string> = {
   Cancelled: 'متوقف‌شده',
 };
 
+/** Backfilling the old archive's fields & groupings onto already-imported documents. */
+export const backfill = {
+  title: 'بازخوانی فیلدها و دسته‌بندی',
+  subtitle:
+    'فیلدهای اسناد (موضوع، شماره نامه، تاریخ، فرستنده/گیرنده و…) و درخت گروه‌بندی ← پرونده از دیتابیس قدیمی روی اسنادی که قبلاً وارد شده‌اند خوانده و اعمال می‌شود. فایل‌ها دوباره خوانده نمی‌شوند؛ فقط متادیتا و پوشه‌ها تغییر می‌کنند.',
+  sectionConnection: 'اتصال به دیتابیس قدیمی',
+  passwordHint: 'رمز ذخیره نمی‌شود و فقط تا پایان همین اجرا در حافظهٔ سرور می‌ماند.',
+  dryRun: 'اجرای آزمایشی (فقط گزارش، بدون هیچ تغییری)',
+  run: 'اجرای واقعی',
+  confirmRun:
+    'فیلدها روی اسکیما ثبت و اسناد به پوشه‌های گروه‌بندی ← پرونده منتقل می‌شوند. این کار برای صدها هزار سند ممکن است چند ساعت طول بکشد ولی توقف‌پذیر است. ادامه می‌دهید؟',
+  started: 'بازخوانی شروع شد',
+  stopped: 'درخواست توقف ثبت شد؛ تغییرات اعمال‌شده حفظ می‌شود',
+  confirmStop: 'بازخوانی متوقف شود؟ اسنادی که فیلدهایشان نوشته شده حفظ می‌شوند و با اجرای دوباره ادامه پیدا می‌کند.',
+  alreadyRunning: 'یک بازخوانی در حال اجراست؛ اول آن را تمام کنید یا متوقفش کنید.',
+  statusTitle: 'وضعیت بازخوانی',
+  phase: 'مرحله',
+  phases: {
+    Starting: 'در حال شروع',
+    ReadingCatalog: 'خواندن کاتالوگ قدیمی',
+    Matching: 'تطبیق اسناد واردشده',
+    ExtendingSchemas: 'افزودن فیلدها به انواع سند',
+    Applying: 'اعمال فیلدها و انتقال پوشه‌ها',
+    Reporting: 'بررسی پوشه‌های خالی مانده',
+    Completed: 'تمام‌شده',
+    Failed: 'ناموفق',
+    Cancelled: 'متوقف‌شده',
+  } as Record<string, string>,
+  phaseLabel: (phase: string) => backfill.phases[phase] ?? phase,
+  matched: (docs: string, sanads: string) => `${docs} سند روی ${sanads} سند قدیمی تطبیق خورد`,
+  remaining: (count: string) => `${count} سند نیاز به بازخوانی دارند`,
+  progress: (done: string, total: string) => `${done} از ${total} سند قدیمی`,
+  metadata: 'فیلد نوشته‌شده',
+  metadataWould: 'فیلد در آزمایشی',
+  moves: 'انتقال پوشه',
+  skipped: 'ردشده (قبلاً منتقل)',
+  failed: 'خطا',
+  types: 'نوع سند توسعه‌یافته',
+  foldersCreated: 'پوشهٔ جدید',
+  foldersMoved: 'پوشهٔ جابه‌جاشده',
+  emptyOld: (count: string) =>
+    `${count} پوشهٔ خالی از چیدمان قدیم ماند؛ از صفحهٔ مدیریت پوشه‌ها حذفشان کنید.`,
+  failures: 'خطاها (تا ۲۰ مورد اول)',
+  sampleFolders: 'نمونهٔ پوشه‌های مقصد',
+  dryRunBadge: 'آزمایشی',
+  error: 'خطا',
+};
+
+export const backfillPhaseLabel = (phase: string) => backfill.phases[phase] ?? phase;
+
 /** SQL Server errors, by the code the API returns (also at the start of a failed copy's error). */
 export const legacyErrors: Record<string, string> = {
   'legacy_sql.login_failed':

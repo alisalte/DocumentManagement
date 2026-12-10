@@ -58,6 +58,10 @@ public static class DocumentsModule
         services.AddSingleton<LegacyExtractionRunner>();
         services.AddSingleton<ILegacyExtractionQueue>(provider => provider.GetRequiredService<LegacyExtractionRunner>());
         services.AddHostedService(provider => provider.GetRequiredService<LegacyExtractionRunner>());
+
+        services.AddSingleton<LegacyBackfillRunner>();
+        services.AddSingleton<ILegacyBackfillQueue>(provider => provider.GetRequiredService<LegacyBackfillRunner>());
+        services.AddHostedService(provider => provider.GetRequiredService<LegacyBackfillRunner>());
         services.AddOptions<ImportOptions>().BindConfiguration(ImportOptions.SectionName);
         services.AddScoped<IDocumentLocator, DocumentLocator>();
         services.AddScoped<IDocumentVersionReader, DocumentVersionReader>();

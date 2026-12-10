@@ -11,6 +11,7 @@
   <ItemGroup>
     <ProjectReference Include="..\..\..\BuildingBlocks\Dms.Infrastructure\Dms.Infrastructure.csproj" />
     <ProjectReference Include="..\..\..\BuildingBlocks\Dms.Web\Dms.Web.csproj" />
+    <ProjectReference Include="..\..\DocumentTypes\Dms.DocumentTypes\Dms.DocumentTypes.csproj" />
     <ProjectReference Include="..\Dms.Documents\Dms.Documents.csproj" />
   </ItemGroup>
 

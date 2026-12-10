@@ -13,12 +13,20 @@ namespace Dms.Host;
 /// </summary>
 public sealed class HttpCurrentUser(IHttpContextAccessor accessor) : ICurrentUser
 {
-    public bool IsAuthenticated => accessor.HttpContext?.User.Identity?.IsAuthenticated ?? false;
+    // A background task (legacy fields backfill) runs outside any HTTP request but still
+    // dispatches commands as the admin who started it.
+    public bool IsAuthenticated => CurrentUserOverride.UserId is not null
+        || (accessor.HttpContext?.User.Identity?.IsAuthenticated ?? false);
 
     public UserId? UserId
     {
         get
         {
+            if (CurrentUserOverride.UserId is { } background)
+            {
+                return background;
+            }
+
             var value = accessor.HttpContext?.User.FindFirstValue(JwtRegisteredClaimNames.Sub)
                 ?? accessor.HttpContext?.User.FindFirstValue(ClaimTypes.NameIdentifier);
 

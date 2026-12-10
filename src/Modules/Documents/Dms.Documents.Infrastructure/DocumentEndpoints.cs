@@ -3,6 +3,7 @@ using Dms.Application;
 using Dms.Authorization.Contracts;
 using Dms.Documents.Application;
 using Dms.Documents.Contracts;
+using Dms.Documents.Infrastructure.LegacySql;
 using Dms.SharedKernel;
 using Dms.Storage.Contracts;
 using Dms.Web;
@@ -124,6 +125,19 @@ public static class DocumentEndpoints
         string? Password,
         bool Encrypt = true,
         bool TrustServerCertificate = true);
+
+    public sealed record LegacyBackfillRequest(
+        string Server,
+        string Database,
+        string? User,
+        string? Password,
+        bool DryRun,
+        bool Encrypt = true,
+        bool TrustServerCertificate = true)
+    {
+        public LegacySqlConnectionSettings ToSettings() =>
+            new(Server ?? string.Empty, Database ?? string.Empty, User, Password, Encrypt, TrustServerCertificate);
+    }
 
     public sealed record CreateClassificationLevelRequest(string Code, string Name, int Rank);
 
@@ -980,5 +994,40 @@ public static class DocumentEndpoints
 
                 return result.ToHttpResult();
             });
+
+        legacy.MapPost("/backfill", async (
+                LegacyBackfillRequest request,
+                ILegacyBackfillQueue backfill,
+                LegacySqlGate gate,
+                ICurrentUser user,
+                CancellationToken ct) =>
+            {
+                var allowed = await gate.CheckAsync(request.Server, needsStaging: false, ct);
+                if (allowed.IsFailure)
+                {
+                    return allowed.ToHttpResult();
+                }
+
+                if (user.UserId is not { } actor)
+                {
+                    return Results.Unauthorized();
+                }
+
+                var started = backfill.Start(request.ToSettings(), actor, request.DryRun);
+                return started.IsSuccess
+                    ? Results.Ok(backfill.Snapshot())
+                    : started.ToHttpResult();
+            })
+            .WithSummary("Re-read the old archive's fields & groupings onto the already-imported documents (schema fields, metadata, گروه‌بندی → پرونده folders). Idempotent; documents already carrying legacy_sanad_id are skipped.");
+
+        legacy.MapGet("/backfill", (ILegacyBackfillQueue backfill) =>
+            Results.Ok(backfill.Snapshot()));
+
+        legacy.MapPost("/backfill/cancel", (ILegacyBackfillQueue backfill) =>
+            {
+                backfill.Cancel();
+                return Results.Ok(backfill.Snapshot());
+            })
+            .WithSummary("Ask the running backfill to stop; already-written changes stay.");
     }
 }

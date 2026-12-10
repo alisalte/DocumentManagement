@@ -984,6 +984,37 @@ export interface LegacyExtraction {
   completedAt: string | null;
 }
 
+export interface LegacyBackfillStatus {
+  phase: string;
+  dryRun: boolean;
+  target: string;
+  startedAt: string;
+  finishedAt: string | null;
+  catalogSanads: number;
+  catalogCases: number;
+  indexRows: number;
+  matchedDocuments: number;
+  matchedSanads: number;
+  missingDocuments: number;
+  sanadsTotal: number;
+  sanadsProcessed: number;
+  metadataDone: number;
+  categoryMoves: number;
+  skipped: number;
+  failed: number;
+  typesExtended: number;
+  fieldsAdded: number;
+  fieldsWouldAdd: number;
+  foldersCreated: number;
+  foldersMoved: number;
+  emptyOldFolders: number;
+  cancelRequested: boolean;
+  error: string | null;
+  failures: string[];
+  sampleFolders: string[];
+  emptyOldFolderNames: string[];
+}
+
 export interface SealStatus {
   sealCount: number;
   firstSealedFrom: string | null;
@@ -1669,6 +1700,15 @@ export const api = {
           body: JSON.stringify(body),
         }),
       cancel: (id: string) => request<void>(`/api/v1/imports/legacy-sql/${id}/cancel`, { method: 'POST' }),
+      backfillStatus: () =>
+        request<LegacyBackfillStatus | null>('/api/v1/imports/legacy-sql/backfill'),
+      backfillStart: (body: LegacySqlConnection & { dryRun: boolean }) =>
+        request<LegacyBackfillStatus>('/api/v1/imports/legacy-sql/backfill', {
+          method: 'POST',
+          body: JSON.stringify(body),
+        }),
+      backfillCancel: () =>
+        request<LegacyBackfillStatus>('/api/v1/imports/legacy-sql/backfill/cancel', { method: 'POST' }),
     },
   },
 

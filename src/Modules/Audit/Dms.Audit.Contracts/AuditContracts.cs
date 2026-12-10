@@ -135,6 +135,11 @@ public static class AuditActions
     public const string LegacySqlCopyCompleted = "LEGACY_SQL_COPY_COMPLETED";
     public const string LegacySqlCopyFailed = "LEGACY_SQL_COPY_FAILED";
 
+    public const string LegacySqlBackfillStarted = "LEGACY_SQL_BACKFILL_STARTED";
+    public const string LegacySqlBackfillCancelled = "LEGACY_SQL_BACKFILL_CANCELLED";
+    public const string LegacySqlBackfillCompleted = "LEGACY_SQL_BACKFILL_COMPLETED";
+    public const string LegacySqlBackfillFailed = "LEGACY_SQL_BACKFILL_FAILED";
+
     /// <summary>A new file version, V(n+1).1 (ADR 0001).</summary>
     public const string VersionCreated = "VERSION_CREATED";
 
