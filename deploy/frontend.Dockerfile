@@ -1,6 +1,34 @@
 # The web frontend: built with Node, served by nginx, which also proxies /api to the API
 # container. Same origin for the browser, so no CORS and no API URL baked into the bundle.
+
+# The Windows scan agent is packed into the build, so a fresh checkout (no
+# frontend/public/downloads/dms-scan-agent.zip on disk) still produces a valid zip.
+FROM mcr.microsoft.com/dotnet/sdk:10.0 AS scanagent-build
+WORKDIR /src
+COPY --from=scanagent . .
+# MSBuild's ZipDirectory packs the zip, so no apt (Debian mirrors may be unreachable).
+RUN dotnet publish DmsScanAgent.csproj -c Release -r win-x64 --self-contained \
+      -p:PublishSingleFile=true -p:IncludeNativeLibrariesForSelfExtract=true -o out \
+ && mkdir -p /pkg/files \
+ && cp out/DmsScanAgent.exe install.bat uninstall.bat /pkg/files/ \
+ && printf '%s\n' \
+      '<Project xmlns="http://schemas.microsoft.com/developer/msbuild/2003">' \
+      '  <Target Name="Zip">' \
+      '    <ZipDirectory SourceDirectory="/pkg/files" DestinationFile="/pkg/dms-scan-agent.zip" Overwrite="true" />' \
+      '  </Target>' \
+      '</Project>' > /tmp/zip.proj \
+ && dotnet msbuild /tmp/zip.proj -t:Zip -v:q
+
 FROM node:22-alpine AS build
+WORKDIR /app
+
+COPY package.json package-lock.json ./
+RUN npm ci --no-audit --no-fund
+
+COPY . .
+# The zip built in the scanagent stage (fresh, from the committed agent source) wins over any
+# locally built copy in public/downloads.
+COPY --from=scanagent-build /pkg/dms-scan-agent.zip public/downloads/dms-scan-agent.zip
 WORKDIR /app
 
 COPY package.json package-lock.json ./

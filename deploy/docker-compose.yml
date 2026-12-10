@@ -237,6 +237,7 @@ services:
       dockerfile: ../deploy/frontend.Dockerfile
       additional_contexts:
         nginxconf: ./nginx
+        scanagent: ../scanner-agent
     image: dms-web:latest
     restart: unless-stopped
     ports:
