@@ -18,6 +18,9 @@ RUN mkdir -p /var/cache/nginx /tmp/nginx \
  && sed -i 's@pid\s\+.*\;@pid /tmp/nginx/nginx.pid;@' /etc/nginx/nginx.conf \
  && sed -i '/^user /d' /etc/nginx/nginx.conf
 COPY --from=build --chown=nginx:nginx /app/dist /usr/share/nginx/html
+# The scan-agent zip lives outside the scanner-apk volume mount, so an empty volume
+# cannot shadow it with the SPA fallback (a ~1 KB HTML page saved as .zip).
+COPY --from=build --chown=nginx:nginx /app/dist/downloads/dms-scan-agent.zip /usr/share/nginx/agent-downloads/dms-scan-agent.zip
 COPY --from=nginxconf --chown=nginx:nginx default.conf /etc/nginx/conf.d/default.conf
 USER nginx
 EXPOSE 8080

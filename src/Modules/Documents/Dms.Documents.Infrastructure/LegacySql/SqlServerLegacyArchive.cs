@@ -33,6 +33,11 @@ public sealed class SqlServerLegacyArchive(IOptions<LegacySqlOptions> options, I
         "tbl_SampleAsnad",
         "tbl_AnvaeFile",
         "tbl_ErsalKonandegan",
+        "tbl_GrouhBandi",
+        "tbl_GrouhBandiSanad",
+        "tbl_TabageBandiSanad2",
+        "tbl_VazeyatParvandeh",
+        "tbl_NoePeyvast",
     ];
 
     /// <summary>Columns read from the lookup tables (the old tbl_User, with its passwords, is never read).</summary>
@@ -45,13 +50,24 @@ public sealed class SqlServerLegacyArchive(IOptions<LegacySqlOptions> options, I
             "id", "ShomareParvandeh", "MozoeParvandeh", "KholaseParvandeh",
             "DateSabt", "ShomareDaftar", "DateParvandeh", "TabageBandi", "TedadSafhe", "Sharh", "NoeParvandeh",
             "Fild1", "Fild2", "Flid3", "fild4", "fild5", "fild6", "fild7",
+            // Grouping of the case (tbl_GrouhBandi) for the fields-backfill folder tree.
+            "idGrouhBandi",
         ],
         ["tbl_ParvandehSanadPeyvaste3"] =
-            ["id", "idSanad", "Mozoe", "ShomareName", "SanadNumber", "DateSanad", "TarikhSabt", "IDErsalKonnadeh", "IDDaryaftKonnadeh", "SharhPeyvast"],
+        [
+            "id", "idSanad", "Mozoe", "ShomareName", "SanadNumber", "DateSanad", "TarikhSabt", "IDErsalKonnadeh", "IDDaryaftKonnadeh", "SharhPeyvast",
+            // Grouping / classification / status / attachment-form for the fields backfill.
+            "IDGrouhBandiSanad", "idTabageBandi", "IDVazeyatSanad", "NoeFormePeyvast",
+        ],
         ["tbl_PeyvasteSanad"] = ["ID", "IDSanad", "Title", "Sharh", "DatePeyvast", "DateSabt"],
         ["tbl_SampleAsnad"] = ["ID", "Title", "Description"],
         ["tbl_AnvaeFile"] = ["ID", "Title", "PasvandFile"],
         ["tbl_ErsalKonandegan"] = ["ID", "Title"],
+        ["tbl_GrouhBandi"] = ["ID", "IDvaled", "Title"],
+        ["tbl_GrouhBandiSanad"] = ["ID", "IDValed", "Title"],
+        ["tbl_TabageBandiSanad2"] = ["id", "Onvan"],
+        ["tbl_VazeyatParvandeh"] = ["id", "Onvan"],
+        ["tbl_NoePeyvast"] = ["id", "Onvan"],
     };
 
     public async Task<Result<LegacyArchiveProbeDto>> ProbeAsync(
@@ -242,6 +258,11 @@ public sealed class SqlServerLegacyArchive(IOptions<LegacySqlOptions> options, I
                     "tbl_PeyvasteSanad" => catalog.Peyvasts,
                     "tbl_SampleAsnad" => catalog.Samples,
                     "tbl_AnvaeFile" => catalog.FileTypes,
+                    "tbl_GrouhBandi" => catalog.GrouhBandi,
+                    "tbl_GrouhBandiSanad" => catalog.GrouhBandiSanad,
+                    "tbl_TabageBandiSanad2" => catalog.TabagheSanad,
+                    "tbl_VazeyatParvandeh" => catalog.VazeyatSanad,
+                    "tbl_NoePeyvast" => catalog.NoePeyvast,
                     _ => catalog.Parties,
                 };
 

@@ -10,7 +10,8 @@ COPY tests/ tests/
 RUN dotnet restore DocumentManagement.slnx
 
 RUN dotnet publish src/Dms.Host/Dms.Host.csproj -c Release -o /app/api --no-restore \
- && dotnet publish src/Dms.Migrator/Dms.Migrator.csproj -c Release -o /app/migrator --no-restore
+ && dotnet publish src/Dms.Migrator/Dms.Migrator.csproj -c Release -o /app/migrator --no-restore \
+ && dotnet publish src/Dms.LegacyBackfill/Dms.LegacyBackfill.csproj -c Release -o /app/backfill --no-restore
 
 FROM mcr.microsoft.com/dotnet/aspnet:10.0 AS runtime
 WORKDIR /app

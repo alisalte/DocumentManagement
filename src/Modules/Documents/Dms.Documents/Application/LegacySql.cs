@@ -83,6 +83,21 @@ public sealed class LegacyArchiveCatalog
 
     public Dictionary<string, LegacyRow> Parties { get; } = [];
 
+    /// <summary>tbl_GrouhBandi — the case grouping tree (IDvaled = parent, Title).</summary>
+    public Dictionary<string, LegacyRow> GrouhBandi { get; } = [];
+
+    /// <summary>tbl_GrouhBandiSanad — the sanad grouping tree (IDValed = parent, Title).</summary>
+    public Dictionary<string, LegacyRow> GrouhBandiSanad { get; } = [];
+
+    /// <summary>tbl_TabageBandiSanad2 — sanad classification (Onvan).</summary>
+    public Dictionary<string, LegacyRow> TabagheSanad { get; } = [];
+
+    /// <summary>tbl_VazeyatParvandeh — sanad status (Onvan).</summary>
+    public Dictionary<string, LegacyRow> VazeyatSanad { get; } = [];
+
+    /// <summary>tbl_NoePeyvast — attachment form type (Onvan).</summary>
+    public Dictionary<string, LegacyRow> NoePeyvast { get; } = [];
+
     public List<LegacyFileRow> Files { get; } = [];
 
     public int EmptyFiles { get; set; }
@@ -249,6 +264,20 @@ public static partial class LegacyArchiveMapper
                 Code = code,
                 Label = new LocalizedText(label),
                 Type = FieldType.Text,
+                IsSearchable = true,
+                DisplayOrder = order++,
+            });
+        }
+
+        // Sanad-level fields written by the fields backfill (Dms.LegacyBackfill); codes and
+        // order must stay in sync with SanadFieldDefinitions.
+        foreach (var (code, labelFa, type) in SanadFieldDefinitions)
+        {
+            fields.Add(new FieldSchema
+            {
+                Code = code,
+                Label = new LocalizedText(labelFa),
+                Type = type,
                 IsSearchable = true,
                 DisplayOrder = order++,
             });
@@ -450,11 +479,15 @@ public static partial class LegacyArchiveMapper
         return SafeExtension().IsMatch(cleaned) ? cleaned : null;
     }
 
-    public static string CaseFolder(LegacyArchiveCatalog catalog, string? caseId)
+    public static string CaseFolder(LegacyArchiveCatalog catalog, string? caseId) =>
+        $"{RootFolder}/{FolderName(CaseName(catalog, caseId) ?? NoCaseFolder)}";
+
+    /// <summary>«پرونده {id} (شماره …) - {موضوع}», or null when the case row is missing.</summary>
+    public static string? CaseName(LegacyArchiveCatalog catalog, string? caseId)
     {
         if (caseId is null || !catalog.Cases.TryGetValue(caseId, out var row))
         {
-            return $"{RootFolder}/{NoCaseFolder}";
+            return null;
         }
 
         // The folder code is the first 12 letters/digits of the name, so the id goes first.
@@ -470,7 +503,125 @@ public static partial class LegacyArchiveMapper
             name.Append($" - {label}");
         }
 
-        return $"{RootFolder}/{FolderName(name.ToString())}";
+        return name.ToString();
+    }
+
+    /// <summary>
+    /// Where a sanad's files live in the new tree: the case grouping path (tbl_GrouhBandi) then
+    /// the case folder; sanads without a case go under their own sanad grouping (tbl_GrouhBandiSanad)
+    /// then «بدون پرونده». Root-relative; the «واردات» prefix keeps everything under the import root.
+    /// </summary>
+    public static string SanadFolder(LegacyArchiveCatalog catalog, LegacyRow sanad)
+    {
+        var caseId = Id(sanad["idsanad"]);
+        if (caseId is not null && catalog.Cases.ContainsKey(caseId))
+        {
+            var grouping = GrouhBandiPath(
+                catalog.GrouhBandi,
+                Id(catalog.Cases[caseId]["idgrouhbandi"]),
+                parentColumn: "idvaled",
+                titleColumn: "title");
+            var leaf = FolderName(CaseName(catalog, caseId)!);
+
+            return grouping is null
+                ? $"{RootFolder}/{leaf}"
+                : $"{RootFolder}/{grouping}/{leaf}";
+        }
+
+        var sanadGrouping = GrouhBandiPath(
+            catalog.GrouhBandiSanad,
+            Id(sanad["idgrouhbandisanad"]),
+            parentColumn: "idvaled",
+            titleColumn: "title");
+
+        return sanadGrouping is null
+            ? $"{RootFolder}/{NoCaseFolder}"
+            : $"{RootFolder}/{sanadGrouping}/{NoCaseFolder}";
+    }
+
+    /// <summary>Root-to-leaf path of one node of a legacy grouping tree; null when unknown or a cycle guard hits.</summary>
+    public static string? GrouhBandiPath(
+        IReadOnlyDictionary<string, LegacyRow> tree,
+        string? nodeId,
+        string parentColumn,
+        string titleColumn)
+    {
+        if (nodeId is null || !tree.TryGetValue(nodeId, out var node))
+        {
+            return null;
+        }
+
+        var segments = new List<string>();
+        var current = node;
+        for (var guard = 0; guard < 64; guard++)
+        {
+            var title = Text(current[titleColumn]);
+            segments.Insert(0, title ?? $"گروه {Id(current["id"]) ?? "?"}");
+
+            var parent = Id(current[parentColumn]);
+            if (parent is null || !tree.TryGetValue(parent, out var next))
+            {
+                break;
+            }
+
+            current = next;
+        }
+
+        return string.Join('/', segments.Select(FolderName));
+    }
+
+    /// <summary>Field codes the sanad backfill writes; also used to extend document type schemas.</summary>
+    public static readonly (string Code, string LabelFa, FieldType Type)[] SanadFieldDefinitions =
+    [
+        ("mozoe", "موضوع", FieldType.LongText),
+        ("shomare_name", "شماره نامه", FieldType.Text),
+        ("sanad_number", "شماره سند", FieldType.Text),
+        ("date_sanad", "تاریخ سند", FieldType.Date),
+        ("ersal_konandeh", "فرستنده", FieldType.Text),
+        ("daryaft_konandeh", "گیرنده", FieldType.Text),
+        ("tabaghe_bandi_sanad", "طبقه‌بندی سند", FieldType.Text),
+        ("vazeyat_sanad", "وضعیت سند", FieldType.Text),
+        ("noe_peyvast", "نوع پیوست", FieldType.Text),
+        ("legacy_sanad_id", "شناسه سند قدیمی", FieldType.Text),
+    ];
+
+    /// <summary>Structured metadata for one sanad row, for the fields-backfill tool.</summary>
+    public static Dictionary<string, JsonElement>? SanadFields(LegacyArchiveCatalog catalog, LegacyRow sanad)
+    {
+        var metadata = new Dictionary<string, JsonElement>(StringComparer.Ordinal);
+
+        void TextField(string code, string? value)
+        {
+            if (value is not null)
+            {
+                metadata[code] = JsonSerializer.SerializeToElement(value);
+            }
+        }
+
+        TextField("mozoe", Text(sanad["mozoe"]));
+        TextField("shomare_name", Text(sanad["shomarename"]));
+        TextField("sanad_number", Id(sanad["sanadnumber"]));
+
+        if (ParseDate(sanad["datesanad"]) is { } date)
+        {
+            metadata["date_sanad"] = JsonSerializer.SerializeToElement(
+                date.Gregorian.ToString("yyyy-MM-dd", CultureInfo.InvariantCulture));
+        }
+
+        TextField("ersal_konandeh", PartyTitle(catalog, Id(sanad["idersalkonnadeh"])));
+        TextField("daryaft_konandeh", PartyTitle(catalog, Id(sanad["iddaryaftkonnadeh"])));
+        TextField("tabaghe_bandi_sanad", LookupTitle(catalog.TabagheSanad, Id(sanad["idtabagebandi"]), "onvan"));
+        TextField("vazeyat_sanad", LookupTitle(catalog.VazeyatSanad, Id(sanad["idvazeyatsanad"]), "onvan"));
+        TextField("noe_peyvast", LookupTitle(catalog.NoePeyvast, Id(sanad["noeformepeyvast"]), "onvan"));
+        TextField("legacy_sanad_id", Id(sanad["id"]));
+
+        return metadata.Count == 0 ? null : metadata;
+
+        string? PartyTitle(LegacyArchiveCatalog c, string? partyId) =>
+            partyId is null ? null : Text(c.Parties.GetValueOrDefault(partyId)?["title"]);
+
+        static string? LookupTitle(IReadOnlyDictionary<string, LegacyRow> rows, string? id, string column) =>
+            id is null ? null : Text(rows.GetValueOrDefault(id)?[column]);
     }
 
     public static (string Display, DateOnly Gregorian)? ParseDate(object? value)

@@ -1,6 +1,7 @@
 <Solution>
   <Folder Name="/src/">
     <Project Path="src/Dms.Host/Dms.Host.csproj" />
+    <Project Path="src/Dms.LegacyBackfill/Dms.LegacyBackfill.csproj" />
     <Project Path="src/Dms.Migrator/Dms.Migrator.csproj" />
   </Folder>
   <Folder Name="/src/BuildingBlocks/">

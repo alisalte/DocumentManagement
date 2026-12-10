@@ -152,6 +152,20 @@ services:
         condition: service_healthy
     healthcheck: *backend-healthcheck
 
+  # One-off enrichment of already-imported legacy documents: reads the sanad fields and the
+  # گروه‌بندی trees from the old SQL Server and applies them through the domain commands.
+  # See docs/legacy-import/fields-backfill.md. The SQL password is passed per run, never stored:
+  #   docker compose --profile backfill run --rm \
+  #     -e LEGACY_SQL_DSN='Server=…;Database=ArchiveSaman;User Id=dms_reader;Password=…;Encrypt=no;TrustServerCertificate=yes' \
+  #     backfill --dry-run
+  backfill:
+    profiles: ["backfill"]
+    image: dms-backend:latest
+    environment:
+      <<: *backend-environment
+    entrypoint: ["dotnet", "/app/backfill/Dms.LegacyBackfill.dll"]
+    restart: "no"
+
   opensearch:
     profiles: ["search"]
     image: ${OPENSEARCH_IMAGE:-opensearchproject/opensearch:2.19.3}
