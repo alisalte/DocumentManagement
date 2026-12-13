@@ -22,6 +22,8 @@
   <ItemGroup>
     <PackageReference Include="NAPS2.Sdk" Version="1.6.1" />
     <PackageReference Include="NAPS2.Images.Gdi" Version="1.6.1" />
+    <!-- Legacy encodings (WinAnsi/1252) for PdfSharp PDF export. -->
+    <PackageReference Include="System.Text.Encoding.CodePages" Version="8.0.0" />
   </ItemGroup>
 
 </Project>
