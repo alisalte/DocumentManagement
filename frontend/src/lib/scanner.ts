@@ -64,7 +64,17 @@ async function post(agent: string, path: string, body: unknown): Promise<Respons
     headers: { 'Content-Type': 'application/json' },
     body: JSON.stringify(body),
   });
-  if (!response.ok) throw new Error(`scan: ${response.status}`);
+  if (!response.ok) {
+    // The agent returns { error } — surface it so scan/PDF failures are diagnosable.
+    let detail = '';
+    try {
+      const body = (await response.json()) as { error?: string };
+      if (body.error) detail = body.error;
+    } catch {
+      // Non-JSON error body; the status code is enough.
+    }
+    throw new Error(detail || `scan: ${response.status}`);
+  }
   return response;
 }
 
