@@ -19,6 +19,11 @@ using NAPS2.Scan;
 
 var port = int.TryParse(Environment.GetEnvironmentVariable("DMS_SCAN_PORT"), out var parsed) ? parsed : 18773;
 
+// PdfSharp (used for PDF export) needs legacy code pages such as WinAnsi (1252), which .NET
+// only provides through this provider — otherwise export fails with "no data is available
+// for encoding 1252".
+System.Text.Encoding.RegisterProvider(System.Text.CodePagesEncodingProvider.Instance);
+
 // The agent is meant to sit in the background (installed to run at logon). A second launch —
 // by the user or by a duplicate startup entry — just exits instead of fighting over the port.
 using var instance = new Mutex(true, "DmsScanAgent.SingleInstance", out var onlyInstance);
@@ -179,6 +184,7 @@ app.MapPost("/jobs/{id}/pdf", async (string id, PdfRequest request) =>
     }
     catch (Exception error)
     {
+        Log($"pdf export failed: {error}");
         return Results.Json(new { error = error.Message }, statusCode: 500);
     }
     finally
