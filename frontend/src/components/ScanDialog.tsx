@@ -186,8 +186,9 @@ export function ScanDialog({ open, onClose, onDone }: Props) {
         .replace(/[-:T]/g, '');
       onDone(new File([blob], `scan-${stamp}.pdf`, { type: 'application/pdf' }));
       close();
-    } catch {
-      setError('ساخت فایل PDF ممکن نشد. دوباره تلاش کنید.');
+    } catch (caught) {
+      const detail = caught instanceof Error && caught.message ? ` (${caught.message})` : '';
+      setError(`ساخت فایل PDF ممکن نشد.${detail} جزئیات در agent.log برنامه اسکن ثبت شد.`);
       setSaving(false);
     }
   };
