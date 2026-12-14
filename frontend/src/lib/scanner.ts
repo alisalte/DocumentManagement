@@ -1,12 +1,15 @@
 /**
  * Client for the DMS Scan Agent — a tiny program the user runs on their own Windows PC.
  * The browser cannot reach scanner drivers (WIA/TWAIN), so it talks to the agent on
- * 127.0.0.1 instead. If the agent is not running, scanning from a device is unavailable
- * and the dialog offers the download.
+ * 127.0.0.1 instead. If the agent is not running (or too old), scanning from a device is
+ * unavailable and the dialog offers the download.
  */
 
 const AGENT_PORT = 18773;
 const PROBE_TIMEOUT_MS = 1500;
+// Agents older than this must be reinstalled: they predate the hardened installer and
+// the network-scanner fixes, and silently misbehave in confusing ways.
+const MIN_AGENT_VERSION = 2;
 
 export interface ScannerDevice {
   id: string;
@@ -31,21 +34,26 @@ export interface ScanBatchOptions {
 
 let remembered: string | null = null;
 
-async function ping(url: string): Promise<boolean> {
+/** Returns the agent version if it answers, otherwise null. */
+async function ping(url: string): Promise<number | null> {
   try {
     const response = await fetch(`${url}/ping`, { signal: AbortSignal.timeout(PROBE_TIMEOUT_MS) });
-    return response.ok;
+    if (!response.ok) return null;
+    const body = (await response.json()) as { version?: number };
+    return body.version ?? 1;
   } catch {
-    return false;
+    return null;
   }
 }
 
-/** The agent URL if it answers, otherwise null. The answer is remembered for the session. */
+/** The agent URL if a sufficiently new agent answers, otherwise null. */
 export async function findAgent(): Promise<string | null> {
-  if (remembered && (await ping(remembered))) return remembered;
+  const rememberedVersion = remembered ? await ping(remembered) : null;
+  if (remembered && rememberedVersion !== null && rememberedVersion >= MIN_AGENT_VERSION) return remembered;
   remembered = null;
   const url = `http://127.0.0.1:${AGENT_PORT}`;
-  if (await ping(url)) {
+  const version = await ping(url);
+  if (version !== null && version >= MIN_AGENT_VERSION) {
     remembered = url;
     return url;
   }
