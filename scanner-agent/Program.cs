@@ -82,7 +82,7 @@ var jobs = new ConcurrentDictionary<string, ScanJob>();
 // One scanner batch at a time per machine; a second batch waits rather than fighting the driver.
 var scanLock = new SemaphoreSlim(1, 1);
 
-app.MapGet("/ping", () => Results.Json(new { name = "dms-scan-agent", version = 1 }));
+app.MapGet("/ping", () => Results.Json(new { name = "dms-scan-agent", version = 2 }));
 
 app.MapGet("/scanners", async () =>
 {
@@ -279,8 +279,8 @@ async Task RunBatch(ScanJob job, ScanRequest request)
             catch { /* keep looking through the other drivers */ }
         }
 
-        var device = devices.FirstOrDefault(d => d.ID == request.DeviceId) ?? devices.FirstOrDefault();
-        if (device == null)
+        var chosen = devices.FirstOrDefault(d => d.ID == request.DeviceId) ?? devices.FirstOrDefault();
+        if (chosen == null)
         {
             lock (job.Gate)
             {
@@ -291,35 +291,80 @@ async Task RunBatch(ScanJob job, ScanRequest request)
             return;
         }
 
-        var options = new ScanOptions
-        {
-            Device = device,
-            Dpi = request.Dpi is >= 75 and <= 1200 ? request.Dpi.Value : 300,
-            PaperSource = request.Source switch
-            {
-                "feeder" => PaperSource.Feeder,   // رولی: every sheet until the tray is empty
-                "flatbed" => PaperSource.Flatbed, // شیشه‌ای: a single page
-                _ => PaperSource.Auto,
-            },
-            BitDepth = request.Color switch
-            {
-                "gray" => BitDepth.Grayscale,
-                "bw" => BitDepth.BlackAndWhite,
-                _ => BitDepth.Color,
-            },
-        };
+        // A network scanner often appears under both WIA and TWAIN, and on many devices only
+        // one of the drivers can actually transfer a page. Try the selected device first, then
+        // fall back to the same-named device through the other driver before giving up.
+        var candidates = devices.Where(d => d.ID == chosen.ID)
+            .Concat(devices.Where(d => d.Name == chosen.Name && d.ID != chosen.ID));
 
-        await foreach (var image in controller.Scan(options, token))
+        Exception? failure = null;
+        foreach (var device in candidates)
         {
-            job.Touch();
-            lock (job.Gate)
+            // "The selected scanner is busy" is usually a transient WIA lock left behind by a
+            // previous attempt — a short wait and one retry clears it.
+            for (var attempt = 1; attempt <= 2; attempt++)
             {
-                job.Pages.Add(image);
+                try
+                {
+                    var options = new ScanOptions
+                    {
+                        Device = device,
+                        Driver = device.Driver,
+                        Dpi = request.Dpi is >= 75 and <= 1200 ? request.Dpi.Value : 300,
+                        PaperSource = request.Source switch
+                        {
+                            "feeder" => PaperSource.Feeder,   // رولی: every sheet until the tray is empty
+                            "flatbed" => PaperSource.Flatbed, // شیشه‌ای: a single page
+                            _ => PaperSource.Auto,
+                        },
+                        BitDepth = request.Color switch
+                        {
+                            "gray" => BitDepth.Grayscale,
+                            "bw" => BitDepth.BlackAndWhite,
+                            _ => BitDepth.Color,
+                        },
+                    };
+
+                    await foreach (var image in controller.Scan(options, token))
+                    {
+                        job.Touch();
+                        lock (job.Gate)
+                        {
+                            job.Pages.Add(image);
+                        }
+                    }
+                    lock (job.Gate)
+                    {
+                        job.State = "idle";
+                    }
+                    return;
+                }
+                catch (OperationCanceledException)
+                {
+                    lock (job.Gate)
+                    {
+                        job.State = "idle";
+                    }
+                    return;
+                }
+                catch (Exception error)
+                {
+                    failure = error;
+                    Log($"scan attempt {attempt} failed [{device.Driver}] {device.Name}: {error.GetType().Name}: {error.Message}");
+                    if (attempt == 1 && error.Message.Contains("busy", StringComparison.OrdinalIgnoreCase))
+                    {
+                        await Task.Delay(TimeSpan.FromSeconds(3), token);
+                        continue;
+                    }
+                    break;
+                }
             }
         }
+
         lock (job.Gate)
         {
-            job.State = "idle";
+            job.State = "error";
+            job.Error = failure?.Message ?? "scan failed";
         }
     }
     catch (OperationCanceledException)
@@ -328,15 +373,6 @@ async Task RunBatch(ScanJob job, ScanRequest request)
         {
             job.State = "idle";
         }
-    }
-    catch (Exception error)
-    {
-        lock (job.Gate)
-        {
-            job.State = "error";
-            job.Error = error.Message;
-        }
-        Log($"scan failed: {error.Message}");
     }
     finally
     {

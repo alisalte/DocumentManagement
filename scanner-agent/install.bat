@@ -6,6 +6,10 @@ rem so scanning is always available without starting anything by hand.
 setlocal
 set "DIR=%LOCALAPPDATA%\DmsScanAgent"
 
+rem Stop any running copy first: a running agent locks its own exe, which would make the
+rem copy below (and the new instance taking over the single-instance lock) fail.
+taskkill /F /IM DmsScanAgent.exe >nul 2>&1
+
 if not exist "%DIR%" mkdir "%DIR%"
 copy /y "%~dp0DmsScanAgent.exe" "%DIR%\DmsScanAgent.exe" >nul
 if errorlevel 1 (
@@ -14,6 +18,10 @@ if errorlevel 1 (
     exit /b 1
 )
 
+rem The downloaded exe carries a "came from the internet" mark; left in place, Windows
+rem SmartScreen/antivirus may silently refuse to start the background agent. Strip it.
+powershell -NoProfile -Command "Unblock-File -LiteralPath \"$env:LOCALAPPDATA\DmsScanAgent\DmsScanAgent.exe\"" >nul 2>&1
+
 reg add "HKCU\Software\Microsoft\Windows\CurrentVersion\Run" /v DmsScanAgent /t REG_SZ /d "\"%DIR%\DmsScanAgent.exe\"" /f >nul
 if errorlevel 1 (
     echo [ERROR] Could not register the startup entry
@@ -21,12 +29,29 @@ if errorlevel 1 (
     exit /b 1
 )
 
-rem Start it now (no restart needed). Already running? The second instance exits by itself.
+rem Start it now (no restart needed).
 start "" "%DIR%\DmsScanAgent.exe"
 
+rem Verify the agent actually came up before declaring success (it can take a few
+rem seconds on first launch while the single-file bundle unpacks itself).
+set "OK="
+for /l %%i in (1,1,15) do (
+    if not defined OK (
+        curl.exe -s -m 2 http://127.0.0.1:18773/ping 2>nul | findstr /c:"dms-scan-agent" >nul && set "OK=1"
+    )
+    if not defined OK timeout /t 1 /nobreak >nul
+)
+
 echo.
-echo DMS Scan Agent installed successfully.
-echo It will start automatically with Windows from now on.
+if defined OK (
+    echo DMS Scan Agent installed and running.
+    echo It will start automatically with Windows from now on.
+) else (
+    echo [WARNING] Installed, but the agent did not start.
+    echo This is usually antivirus/SmartScreen blocking it.
+    echo Check the antivirus quarantine, then run install.bat again.
+    echo Details are written to %DIR%\agent.log
+)
 echo To remove it later, run uninstall.bat
 echo.
 timeout /t 5 >nul
