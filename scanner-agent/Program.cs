@@ -8,7 +8,7 @@ using NAPS2.Scan;
 // DMS Scan Agent: serves the DMS web app from this PC's loopback interface only.
 // Endpoints:
 //   GET  /ping                    → health/probe
-//   GET  /scanners                → list WIA/TWAIN scanners on this machine
+//   GET  /scanners                → list WIA/TWAIN/eSCL scanners on this machine
 //   POST /scan                    → start a scan session (one ADF batch, or one flatbed page)
 //   POST /jobs/{id}/scan          → scan another batch into the same session
 //   POST /jobs/{id}/stop          → stop the running batch, keep scanned pages
@@ -229,9 +229,11 @@ static async Task<List<ScanDevice>> ListDevices()
     using var context = NewContext();
     var controller = new ScanController(context);
     var devices = new List<ScanDevice>();
-    // WIA covers modern USB scanners including ADF feeders; TWAIN adds older driver-only models.
-    // Each enumeration can take seconds and may fail when no driver of that kind is installed.
-    foreach (var driver in new[] { Driver.Wia, Driver.Twain })
+    // WIA covers modern USB scanners including ADF feeders; TWAIN adds older driver-only
+    // models; eSCL talks to network scanners (AirScan/WSD) directly over HTTP and often
+    // works where the WIA network bridge fails. Each enumeration can take seconds and may
+    // fail when no device of that kind is reachable.
+    foreach (var driver in new[] { Driver.Wia, Driver.Twain, Driver.Escl })
     {
         try
         {
@@ -266,7 +268,7 @@ async Task RunBatch(ScanJob job, ScanRequest request)
         using var context = NewContext();
         var controller = new ScanController(context) { PropagateErrors = true };
         var devices = new List<ScanDevice>();
-        foreach (var driver in new[] { Driver.Wia, Driver.Twain })
+        foreach (var driver in new[] { Driver.Wia, Driver.Twain, Driver.Escl })
         {
             try
             {
@@ -350,7 +352,9 @@ async Task RunBatch(ScanJob job, ScanRequest request)
                 catch (Exception error)
                 {
                     failure = error;
-                    Log($"scan attempt {attempt} failed [{device.Driver}] {device.Name}: {error.GetType().Name}: {error.Message}");
+                    // Full ToString: NAPS2 wraps the real driver failure (e.g. the WIA error
+                    // code) in an inner exception, which the plain message hides.
+                    Log($"scan attempt {attempt} failed [{device.Driver}] {device.Name}:{Environment.NewLine}{error}");
                     if (attempt == 1 && error.Message.Contains("busy", StringComparison.OrdinalIgnoreCase))
                     {
                         await Task.Delay(TimeSpan.FromSeconds(3), token);
