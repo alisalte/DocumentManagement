@@ -7,7 +7,7 @@ FROM mcr.microsoft.com/dotnet/sdk:10.0 AS scanagent-build
 WORKDIR /src
 COPY --from=scanagent . .
 # MSBuild's ZipDirectory packs the zip, so no apt (Debian mirrors may be unreachable).
-RUN dotnet publish DmsScanAgent.csproj -c Release -r win-x64 --self-contained \
+RUN rm -rf out bin obj && dotnet publish DmsScanAgent.csproj -c Release -r win-x64 --self-contained \
       -p:PublishSingleFile=true -p:IncludeNativeLibrariesForSelfExtract=true -o out \
  && mkdir -p /pkg/files \
  && cp out/DmsScanAgent.exe install.bat uninstall.bat /pkg/files/ \
