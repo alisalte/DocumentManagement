@@ -56,7 +56,7 @@ builder.Logging.SetMinimumLevel(LogLevel.Warning);
 
 var app = builder.Build();
 
-app.Lifetime.ApplicationStarted.Register(() => Log($"listening on http://127.0.0.1:{port}"));
+app.Lifetime.ApplicationStarted.Register(() => Log($"listening on http://127.0.0.1:{port} (agent v3, simple-pdf)"));
 AppDomain.CurrentDomain.UnhandledException += (_, args) =>
     Log($"unhandled: {args.ExceptionObject}");
 
