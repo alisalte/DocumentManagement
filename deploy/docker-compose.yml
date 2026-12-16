@@ -232,6 +232,32 @@ services:
       - scanner-apk:/apk
     restart: "no"
 
+  # One-shot helper: mint a self-signed cert for WEB_TLS_IP into ./certs-web when none
+  # exists, so HTTPS turns on automatically. Set WEB_TLS_IP in .env to the server IP;
+  # leave it empty for plain HTTP, or put real certificates into ./certs-web yourself.
+  web-cert:
+    image: alpine/openssl:latest
+    restart: "no"
+    entrypoint: ["/bin/sh", "-c"]
+    environment:
+      WEB_TLS_IP: ${WEB_TLS_IP:-}
+    volumes:
+      - ./certs-web:/certs
+    command:
+      - |
+        set -e
+        if [ -z "$${WEB_TLS_IP}" ]; then
+          echo 'WEB_TLS_IP not set; no cert generated'
+          exit 0
+        fi
+        if [ -f /certs/fullchain.pem ] && [ -f /certs/privkey.pem ]; then
+          echo 'certs already exist; keeping them'
+          exit 0
+        fi
+        openssl req -x509 -newkey rsa:2048 -nodes           -keyout /certs/privkey.pem -out /certs/fullchain.pem -days 3650           -subj "/CN=$${WEB_TLS_IP}" -addext "subjectAltName=IP:$${WEB_TLS_IP}"
+        chmod 644 /certs/*.pem
+        echo "self-signed cert created for $${WEB_TLS_IP}"
+
   # The web app on http://localhost:${WEB_PORT:-8090}. nginx serves the built frontend and proxies
   # /api to the API, so the browser sees one origin. /downloads/dms-scanner.apk is the phone build
   # when the apk profile has been run at least once.
@@ -268,6 +294,8 @@ services:
     depends_on:
       api:
         condition: service_healthy
+      web-cert:
+        condition: service_completed_successfully
 
   # The phone scanner as a web app. Opt-in: `npm ci` + `expo export` make this image slow.
   #   docker compose --profile scanner up -d --build scanner
