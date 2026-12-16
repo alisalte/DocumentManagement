@@ -252,7 +252,6 @@ services:
       - scanner-apk:/usr/share/nginx/html/downloads:ro
       - ./nginx/tls.conf:/etc/nginx/conf.d/tls.conf:ro
       - ./certs-web:/etc/nginx/certs:ro
-      - ./agent-downloads/dms-scan-agent.zip:/usr/share/nginx/agent-downloads/dms-scan-agent.zip:ro
     depends_on:
       api:
         condition: service_healthy
