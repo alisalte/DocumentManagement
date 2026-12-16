@@ -142,22 +142,28 @@ app.MapGet("/jobs/{id}/pages/{n}", (string id, int n, bool thumb) =>
     try
     {
         var stream = new MemoryStream();
-        if (thumb)
+        // Some WIA drivers deliver pixel formats (e.g. 16-bit grayscale) that GDI+
+        // cannot encode as JPEG ("Value does not fall within the expected range").
+        // Normalize to 24-bit RGB before saving so every page is viewable/exportable.
+        using var rendered = page.Render();
+        using var rgb = rendered.PixelFormat is ImagePixelFormat.RGB24 or ImagePixelFormat.ARGB32
+            ? rendered
+            : rendered.CopyWithPixelFormat(ImagePixelFormat.RGB24);
+        if (thumb && rgb.Width > 700)
         {
-            // Small preview for the dialog grid; the full page stays intact for the PDF.
-            using var rendered = page.Render();
-            var scale = Math.Min(1.0, 700.0 / rendered.Width);
-            using var scaled = scale < 1.0 ? page.WithTransform(new ScaleTransform(scale), false) : null;
-            (scaled ?? page).Save(stream, ImageFileFormat.Jpeg);
+            var scale = 700.0 / rgb.Width;
+            using var scaled = rgb.PerformTransform(new ScaleTransform(scale));
+            scaled.Save(stream, ImageFileFormat.Jpeg);
         }
         else
         {
-            page.Save(stream, ImageFileFormat.Jpeg);
+            rgb.Save(stream, ImageFileFormat.Jpeg);
         }
         return Results.File(stream.ToArray(), "image/jpeg");
     }
     catch (Exception error)
     {
+        Log($"page render failed job={id} page={n} thumb={thumb}: {error.GetType().Name}: {error.Message}");
         return Results.Json(new { error = error.Message }, statusCode: 500);
     }
 });
