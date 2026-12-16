@@ -3,7 +3,6 @@ using NAPS2.Images;
 using NAPS2.ImportExport;
 using NAPS2.Images.Gdi;
 using NAPS2.Images.Transforms;
-using NAPS2.Pdf;
 using NAPS2.Scan;
 
 // DMS Scan Agent: serves the DMS web app from this PC's loopback interface only.
@@ -83,7 +82,7 @@ var jobs = new ConcurrentDictionary<string, ScanJob>();
 // One scanner batch at a time per machine; a second batch waits rather than fighting the driver.
 var scanLock = new SemaphoreSlim(1, 1);
 
-app.MapGet("/ping", () => Results.Json(new { name = "dms-scan-agent", version = 2 }));
+app.MapGet("/ping", () => Results.Json(new { name = "dms-scan-agent", version = 3 }));
 
 app.MapGet("/scanners", async () =>
 {
@@ -169,7 +168,7 @@ app.MapGet("/jobs/{id}/pages/{n}", (string id, int n, bool thumb) =>
     }
 });
 
-app.MapPost("/jobs/{id}/pdf", async (string id, PdfRequest request) =>
+app.MapPost("/jobs/{id}/pdf", (string id, PdfRequest request) =>
 {
     if (!jobs.TryGetValue(id, out var job)) return Results.NotFound();
     List<ProcessedImage> selected;
@@ -181,45 +180,19 @@ app.MapPost("/jobs/{id}/pdf", async (string id, PdfRequest request) =>
         }
         selected = request.Pages.Select(n => job.Pages[n]).ToList();
     }
-    var path = Path.Combine(Path.GetTempPath(), $"dms-scan-{job.Id}.pdf");
-    var imported = new List<ProcessedImage>();
     try
     {
-        // The WIA driver can deliver pixel formats (e.g. 16-bit grayscale) that the GDI+
-        // JPEG encoder cannot handle, which breaks PdfExporter's image embedding. Normalize
-        // every page to RGB24 JPEG and re-import it; a plain RGB JPEG always exports cleanly.
-        var importer = new ImageImporter(job.Context);
-        foreach (var src in selected)
-        {
-            using var rendered = src.Render();
-            using var rgb = rendered.PixelFormat is ImagePixelFormat.RGB24 or ImagePixelFormat.ARGB32
-                ? rendered
-                : rendered.CopyWithPixelFormat(ImagePixelFormat.RGB24);
-            using var jpeg = new MemoryStream();
-            rgb.Save(jpeg, ImageFileFormat.Jpeg);
-            jpeg.Position = 0;
-            await foreach (var image in importer.Import(jpeg))
-            {
-                imported.Add(image);
-            }
-        }
-        var exporter = new PdfExporter(job.Context);
-        await exporter.Export(path, imported);
-        var bytes = await File.ReadAllBytesAsync(path);
+        // PDF export is deliberately independent of NAPS2's PdfExporter/PdfSharp: pages are
+        // normalized to plain JPEGs, and SimplePdfWriter embeds those bytes directly.
+        // There is no third-party PDF code left to choke on driver pixel formats.
+        var pages = selected.Select(ToJpegPage).ToList();
+        var bytes = SimplePdfWriter.BuildPdf(pages);
         return Results.File(bytes, "application/pdf", "scan.pdf");
     }
     catch (Exception error)
     {
         Log($"pdf export failed job={id}: {error}");
         return Results.Json(new { error = error.Message }, statusCode: 500);
-    }
-    finally
-    {
-        foreach (var image in imported)
-        {
-            image.Dispose();
-        }
-        try { File.Delete(path); } catch { /* temp cleanup is best-effort */ }
     }
 });
 
@@ -253,6 +226,19 @@ await app.RunAsync();
 return;
 
 static ScanningContext NewContext() => new(new GdiImageContext());
+
+// Renders a stored page to a plain RGB24 JPEG plus its physical resolution. Pages were
+// already normalized at scan time, so this render cannot hit driver pixel-format issues.
+static SimplePdfWriter.JpegPage ToJpegPage(ProcessedImage src)
+{
+    using var rendered = src.Render();
+    using var rgb = rendered.PixelFormat is ImagePixelFormat.RGB24 or ImagePixelFormat.ARGB32
+        ? rendered
+        : rendered.CopyWithPixelFormat(ImagePixelFormat.RGB24);
+    using var jpeg = new MemoryStream();
+    rgb.Save(jpeg, ImageFileFormat.Jpeg);
+    return new SimplePdfWriter.JpegPage(jpeg.ToArray(), rgb.HorizontalResolution, rgb.VerticalResolution);
+}
 
 // Some WIA drivers (e.g. Brother DCP-L2540DW) deliver 16-bit grayscale scans that GDI+
 // cannot process at all: even Render/Clone throw "Value does not fall within the expected
