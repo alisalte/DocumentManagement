@@ -44,7 +44,7 @@ FROM nginx:alpine AS runtime
 RUN mkdir -p /var/cache/nginx /tmp/nginx \
  && chown -R nginx:nginx /usr/share/nginx/html /var/cache/nginx /tmp/nginx \
  && sed -i 's@pid\s\+.*\;@pid /tmp/nginx/nginx.pid;@' /etc/nginx/nginx.conf \
- && sed -i '/^user /d' /etc/nginx/nginx.conf
+ && chown -R nginx:nginx /etc/nginx/conf.d && sed -i '/^user /d' /etc/nginx/nginx.conf
 COPY --from=build --chown=nginx:nginx /app/dist /usr/share/nginx/html
 # The scan-agent zip lives outside the scanner-apk volume mount, so an empty volume
 # cannot shadow it with the SPA fallback (a ~1 KB HTML page saved as .zip).

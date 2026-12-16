@@ -250,8 +250,21 @@ services:
       - "${WEB_HTTPS_PORT:-8443}:8443"
     volumes:
       - scanner-apk:/usr/share/nginx/html/downloads:ro
-      - ./nginx/tls.conf:/etc/nginx/conf.d/tls.conf:ro
+      - ./nginx/tls.conf:/etc/nginx/tls.conf:ro
       - ./certs-web:/etc/nginx/certs:ro
+    # Start with HTTPS only when ./certs-web has certificates, so a fresh checkout
+    # always comes up on plain HTTP and TLS turns on once certs are provisioned.
+    command:
+      - sh
+      - -c
+      - |
+        if [ -f /etc/nginx/certs/fullchain.pem ] && [ -f /etc/nginx/certs/privkey.pem ]; then
+          cp /etc/nginx/tls.conf /etc/nginx/conf.d/tls.conf
+          echo "HTTPS listener enabled on port 8443"
+        else
+          echo "No certificates in ./certs-web; starting plain HTTP only"
+        fi
+        exec nginx -g "daemon off;"
     depends_on:
       api:
         condition: service_healthy
