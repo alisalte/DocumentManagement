@@ -1,5 +1,6 @@
 using System.Collections.Concurrent;
 using NAPS2.Images;
+using NAPS2.ImportExport;
 using NAPS2.Images.Gdi;
 using NAPS2.Images.Transforms;
 using NAPS2.Pdf;
@@ -181,20 +182,43 @@ app.MapPost("/jobs/{id}/pdf", async (string id, PdfRequest request) =>
         selected = request.Pages.Select(n => job.Pages[n]).ToList();
     }
     var path = Path.Combine(Path.GetTempPath(), $"dms-scan-{job.Id}.pdf");
+    var imported = new List<ProcessedImage>();
     try
     {
+        // The WIA driver can deliver pixel formats (e.g. 16-bit grayscale) that the GDI+
+        // JPEG encoder cannot handle, which breaks PdfExporter's image embedding. Normalize
+        // every page to RGB24 JPEG and re-import it; a plain RGB JPEG always exports cleanly.
+        var importer = new ImageImporter(job.Context);
+        foreach (var src in selected)
+        {
+            using var rendered = src.Render();
+            using var rgb = rendered.PixelFormat is ImagePixelFormat.RGB24 or ImagePixelFormat.ARGB32
+                ? rendered
+                : rendered.CopyWithPixelFormat(ImagePixelFormat.RGB24);
+            using var jpeg = new MemoryStream();
+            rgb.Save(jpeg, ImageFileFormat.Jpeg);
+            jpeg.Position = 0;
+            await foreach (var image in importer.Import(jpeg))
+            {
+                imported.Add(image);
+            }
+        }
         var exporter = new PdfExporter(job.Context);
-        await exporter.Export(path, selected);
+        await exporter.Export(path, imported);
         var bytes = await File.ReadAllBytesAsync(path);
         return Results.File(bytes, "application/pdf", "scan.pdf");
     }
     catch (Exception error)
     {
-        Log($"pdf export failed: {error}");
+        Log($"pdf export failed job={id}: {error}");
         return Results.Json(new { error = error.Message }, statusCode: 500);
     }
     finally
     {
+        foreach (var image in imported)
+        {
+            image.Dispose();
+        }
         try { File.Delete(path); } catch { /* temp cleanup is best-effort */ }
     }
 });
