@@ -247,8 +247,12 @@ services:
     restart: unless-stopped
     ports:
       - "${WEB_PORT:-8090}:8080"
+      - "${WEB_HTTPS_PORT:-8443}:8443"
     volumes:
       - scanner-apk:/usr/share/nginx/html/downloads:ro
+      - ./nginx/tls.conf:/etc/nginx/conf.d/tls.conf:ro
+      - ./certs-web:/etc/nginx/certs:ro
+      - ./agent-downloads/dms-scan-agent.zip:/usr/share/nginx/agent-downloads/dms-scan-agent.zip:ro
     depends_on:
       api:
         condition: service_healthy
