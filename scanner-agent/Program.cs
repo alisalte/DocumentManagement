@@ -254,6 +254,100 @@ return;
 
 static ScanningContext NewContext() => new(new GdiImageContext());
 
+// Some WIA drivers (e.g. Brother DCP-L2540DW) deliver 16-bit grayscale scans that GDI+
+// cannot process at all: even Render/Clone throw "Value does not fall within the expected
+// range." Normalize every scanned page to a plain RGB24 JPEG-backed image up front so
+// thumbnails and PDF export always have something they can encode.
+async Task<ProcessedImage> NormalizeImage(ScanningContext context, ProcessedImage image)
+{
+    try
+    {
+        using var rendered = image.Render();
+        if (rendered.PixelFormat is ImagePixelFormat.RGB24 or ImagePixelFormat.ARGB32)
+        {
+            return image.Clone();
+        }
+        using var rgb = rendered.CopyWithPixelFormat(ImagePixelFormat.RGB24);
+        return await Reimport(context, rgb);
+    }
+    catch
+    {
+        // GDI+ can't touch the raw pixels either; copy them out manually (bitwise).
+        if (image.Storage is not IMemoryImage raw)
+        {
+            throw;
+        }
+        Log("page needs raw bitwise conversion (GDI+ cannot render driver pixel format)");
+        using var converted = CopyRawToRgb24(context.ImageContext, raw);
+        return await Reimport(context, converted);
+    }
+}
+
+async Task<ProcessedImage> Reimport(ScanningContext context, IMemoryImage image)
+{
+    using var jpeg = new MemoryStream();
+    image.Save(jpeg, ImageFileFormat.Jpeg);
+    jpeg.Position = 0;
+    var importer = new ImageImporter(context);
+    await foreach (var imported in importer.Import(jpeg))
+    {
+        return imported;
+    }
+    throw new InvalidOperationException("Image re-import produced no images");
+}
+
+unsafe IMemoryImage CopyRawToRgb24(ImageContext context, IMemoryImage source)
+{
+    var dest = context.Create(source.Width, source.Height, ImagePixelFormat.RGB24);
+    try
+    {
+        dest.SetResolution(source.HorizontalResolution, source.VerticalResolution);
+        using var srcLock = source.Lock(LockMode.ReadOnly, out var s);
+        using var dstLock = dest.Lock(LockMode.WriteOnly, out var d);
+        for (int y = 0; y < s.h; y++)
+        {
+            int sy = s.invertY ? s.h - 1 - y : y;
+            int dy = d.invertY ? d.h - 1 - y : y;
+            byte* sRow = (byte*)s.ptr + sy * s.stride;
+            byte* dRow = (byte*)d.ptr + dy * d.stride;
+            for (int x = 0; x < s.w; x++)
+            {
+                byte* sp = sRow + x * s.bytesPerPixel;
+                byte* dp = dRow + x * d.bytesPerPixel;
+                byte r, g, b;
+                switch (s.bitsPerPixel)
+                {
+                    case 16:
+                        // 16-bit grayscale (little-endian): the high byte carries the intensity
+                        r = g = b = sp[1];
+                        break;
+                    case 8:
+                        r = g = b = sp[s.rOff];
+                        break;
+                    case 1:
+                        // 1bpp: bit set means white
+                        r = g = b = (byte)(((sp[x >> 3] >> (7 - (x & 7))) & 1) == 1 ? 255 : 0);
+                        break;
+                    default:
+                        r = sp[s.rOff];
+                        g = sp[s.gOff];
+                        b = sp[s.bOff];
+                        break;
+                }
+                dp[d.rOff] = r;
+                dp[d.gOff] = g;
+                dp[d.bOff] = b;
+            }
+        }
+        return dest;
+    }
+    catch
+    {
+        dest.Dispose();
+        throw;
+    }
+}
+
 static async Task<List<ScanDevice>> ListDevices()
 {
     using var context = NewContext();
@@ -359,10 +453,12 @@ async Task RunBatch(ScanJob job, ScanRequest request)
 
                     await foreach (var image in controller.Scan(options, token))
                     {
+                        var safe = await NormalizeImage(context, image);
+                        image.Dispose();
                         job.Touch();
                         lock (job.Gate)
                         {
-                            job.Pages.Add(image);
+                            job.Pages.Add(safe);
                         }
                     }
                     lock (job.Gate)

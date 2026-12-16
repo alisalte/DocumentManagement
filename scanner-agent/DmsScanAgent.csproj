@@ -15,6 +15,7 @@
     <RootNamespace>DmsScanAgent</RootNamespace>
     <Version>1.0.0</Version>
     <InvariantGlobalization>true</InvariantGlobalization>
+    <AllowUnsafeBlocks>true</AllowUnsafeBlocks>
     <!-- Windows-only tool (WIA/TWAIN via GDI+); the CA1416 platform warnings are expected. -->
     <NoWarn>$(NoWarn);CA1416</NoWarn>
   </PropertyGroup>
