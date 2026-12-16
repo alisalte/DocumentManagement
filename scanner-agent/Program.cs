@@ -1,8 +1,6 @@
 using System.Collections.Concurrent;
 using NAPS2.Images;
-using NAPS2.ImportExport;
 using NAPS2.Images.Gdi;
-using NAPS2.Images.Transforms;
 using NAPS2.Scan;
 
 // DMS Scan Agent: serves the DMS web app from this PC's loopback interface only.
@@ -56,7 +54,7 @@ builder.Logging.SetMinimumLevel(LogLevel.Warning);
 
 var app = builder.Build();
 
-app.Lifetime.ApplicationStarted.Register(() => Log($"listening on http://127.0.0.1:{port} (agent v3, simple-pdf)"));
+app.Lifetime.ApplicationStarted.Register(() => Log($"listening on http://127.0.0.1:{port} (agent v4, jpeg-pages)"));
 AppDomain.CurrentDomain.UnhandledException += (_, args) =>
     Log($"unhandled: {args.ExceptionObject}");
 
@@ -82,7 +80,7 @@ var jobs = new ConcurrentDictionary<string, ScanJob>();
 // One scanner batch at a time per machine; a second batch waits rather than fighting the driver.
 var scanLock = new SemaphoreSlim(1, 1);
 
-app.MapGet("/ping", () => Results.Json(new { name = "dms-scan-agent", version = 3 }));
+app.MapGet("/ping", () => Results.Json(new { name = "dms-scan-agent", version = 4 }));
 
 app.MapGet("/scanners", async () =>
 {
@@ -133,7 +131,7 @@ app.MapGet("/jobs/{id}", (string id) =>
 app.MapGet("/jobs/{id}/pages/{n}", (string id, int n, bool thumb) =>
 {
     if (!jobs.TryGetValue(id, out var job)) return Results.NotFound();
-    ProcessedImage? page;
+    ScannedPage? page;
     lock (job.Gate)
     {
         page = n >= 0 && n < job.Pages.Count ? job.Pages[n] : null;
@@ -141,24 +139,20 @@ app.MapGet("/jobs/{id}/pages/{n}", (string id, int n, bool thumb) =>
     if (page == null) return Results.NotFound();
     try
     {
-        var stream = new MemoryStream();
-        // Some WIA drivers deliver pixel formats (e.g. 16-bit grayscale) that GDI+
-        // cannot encode as JPEG ("Value does not fall within the expected range").
-        // Normalize to 24-bit RGB before saving so every page is viewable/exportable.
-        using var rendered = page.Render();
-        using var rgb = rendered.PixelFormat is ImagePixelFormat.RGB24 or ImagePixelFormat.ARGB32
-            ? rendered
-            : rendered.CopyWithPixelFormat(ImagePixelFormat.RGB24);
-        if (thumb && rgb.Width > 700)
+        // Pages are stored as plain JPEG bytes from the moment they are scanned,
+        // so the full-size response needs no image processing at all.
+        if (!thumb || page.Width <= 700)
         {
-            var scale = 700.0 / rgb.Width;
-            using var scaled = rgb.PerformTransform(new ScaleTransform(scale));
-            scaled.Save(stream, ImageFileFormat.Jpeg);
+            return Results.File(page.Jpeg, "image/jpeg");
         }
-        else
-        {
-            rgb.Save(stream, ImageFileFormat.Jpeg);
-        }
+        // Thumbnail: decode the stored JPEG (always a valid RGB JPEG by construction)
+        // and scale it down with plain GDI+.
+        using var source = new System.Drawing.Bitmap(new MemoryStream(page.Jpeg));
+        var scale = 700.0 / source.Width;
+        using var scaled = new System.Drawing.Bitmap(source,
+            new System.Drawing.Size(700, (int)(source.Height * scale)));
+        using var stream = new MemoryStream();
+        scaled.Save(stream, System.Drawing.Imaging.ImageFormat.Jpeg);
         return Results.File(stream.ToArray(), "image/jpeg");
     }
     catch (Exception error)
@@ -171,7 +165,7 @@ app.MapGet("/jobs/{id}/pages/{n}", (string id, int n, bool thumb) =>
 app.MapPost("/jobs/{id}/pdf", (string id, PdfRequest request) =>
 {
     if (!jobs.TryGetValue(id, out var job)) return Results.NotFound();
-    List<ProcessedImage> selected;
+    List<ScannedPage> selected;
     lock (job.Gate)
     {
         if (request.Pages.Count == 0 || request.Pages.Any(n => n < 0 || n >= job.Pages.Count))
@@ -182,10 +176,10 @@ app.MapPost("/jobs/{id}/pdf", (string id, PdfRequest request) =>
     }
     try
     {
-        // PDF export is deliberately independent of NAPS2's PdfExporter/PdfSharp: pages are
-        // normalized to plain JPEGs, and SimplePdfWriter embeds those bytes directly.
-        // There is no third-party PDF code left to choke on driver pixel formats.
-        var pages = selected.Select(ToJpegPage).ToList();
+        // PDF export is pure byte plumbing: the pages' stored JPEGs go straight into
+        // SimplePdfWriter (DCTDecode). No NAPS2 rendering, no GDI+, no PdfSharp —
+        // nothing that can fail on a driver's pixel format.
+        var pages = selected.Select(p => new SimplePdfWriter.JpegPage(p.Jpeg, p.DpiX, p.DpiY)).ToList();
         var bytes = SimplePdfWriter.BuildPdf(pages);
         return Results.File(bytes, "application/pdf", "scan.pdf");
     }
@@ -227,34 +221,20 @@ return;
 
 static ScanningContext NewContext() => new(new GdiImageContext());
 
-// Renders a stored page to a plain RGB24 JPEG plus its physical resolution. Pages were
-// already normalized at scan time, so this render cannot hit driver pixel-format issues.
-static SimplePdfWriter.JpegPage ToJpegPage(ProcessedImage src)
-{
-    using var rendered = src.Render();
-    using var rgb = rendered.PixelFormat is ImagePixelFormat.RGB24 or ImagePixelFormat.ARGB32
-        ? rendered
-        : rendered.CopyWithPixelFormat(ImagePixelFormat.RGB24);
-    using var jpeg = new MemoryStream();
-    rgb.Save(jpeg, ImageFileFormat.Jpeg);
-    return new SimplePdfWriter.JpegPage(jpeg.ToArray(), rgb.HorizontalResolution, rgb.VerticalResolution);
-}
-
 // Some WIA drivers (e.g. Brother DCP-L2540DW) deliver 16-bit grayscale scans that GDI+
 // cannot process at all: even Render/Clone throw "Value does not fall within the expected
-// range." Normalize every scanned page to a plain RGB24 JPEG-backed image up front so
-// thumbnails and PDF export always have something they can encode.
-async Task<ProcessedImage> NormalizeImage(ScanningContext context, ProcessedImage image)
+// range." Convert every scanned page to a plain RGB24 JPEG immediately, right after the
+// transfer. If a page cannot be converted, the scan fails here with a clear error instead
+// of poisoning the job and breaking previews/PDF later.
+ScannedPage NormalizeToPage(ScanningContext context, ProcessedImage image)
 {
     try
     {
         using var rendered = image.Render();
-        if (rendered.PixelFormat is ImagePixelFormat.RGB24 or ImagePixelFormat.ARGB32)
-        {
-            return image.Clone();
-        }
-        using var rgb = rendered.CopyWithPixelFormat(ImagePixelFormat.RGB24);
-        return await Reimport(context, rgb);
+        using var rgb = rendered.PixelFormat is ImagePixelFormat.RGB24 or ImagePixelFormat.ARGB32
+            ? rendered
+            : rendered.CopyWithPixelFormat(ImagePixelFormat.RGB24);
+        return ToScannedPage(rgb);
     }
     catch
     {
@@ -265,21 +245,16 @@ async Task<ProcessedImage> NormalizeImage(ScanningContext context, ProcessedImag
         }
         Log("page needs raw bitwise conversion (GDI+ cannot render driver pixel format)");
         using var converted = CopyRawToRgb24(context.ImageContext, raw);
-        return await Reimport(context, converted);
+        return ToScannedPage(converted);
     }
 }
 
-async Task<ProcessedImage> Reimport(ScanningContext context, IMemoryImage image)
+static ScannedPage ToScannedPage(IMemoryImage rgb)
 {
     using var jpeg = new MemoryStream();
-    image.Save(jpeg, ImageFileFormat.Jpeg);
-    jpeg.Position = 0;
-    var importer = new ImageImporter(context);
-    await foreach (var imported in importer.Import(jpeg))
-    {
-        return imported;
-    }
-    throw new InvalidOperationException("Image re-import produced no images");
+    rgb.Save(jpeg, ImageFileFormat.Jpeg);
+    return new ScannedPage(jpeg.ToArray(), rgb.Width, rgb.Height,
+        rgb.HorizontalResolution, rgb.VerticalResolution);
 }
 
 unsafe IMemoryImage CopyRawToRgb24(ImageContext context, IMemoryImage source)
@@ -439,7 +414,7 @@ async Task RunBatch(ScanJob job, ScanRequest request)
 
                     await foreach (var image in controller.Scan(options, token))
                     {
-                        var safe = await NormalizeImage(context, image);
+                        var safe = NormalizeToPage(context, image);
                         image.Dispose();
                         job.Touch();
                         lock (job.Gate)
@@ -500,14 +475,16 @@ sealed record ScanRequest(string? DeviceId, string? Source, int? Dpi, string? Co
 
 sealed record PdfRequest(List<int> Pages);
 
+// A scanned page, stored as plain JPEG bytes plus its physical resolution. The job never
+// keeps NAPS2/GDI+ image objects, so previews and PDF export are pure byte operations.
+sealed record ScannedPage(byte[] Jpeg, int Width, int Height, double DpiX, double DpiY);
+
 sealed class ScanJob : IDisposable
 {
     public string Id { get; } = Guid.NewGuid().ToString("N");
     public object Gate { get; } = new();
-    // The context that owns the scanned pages; kept alive for the whole session and used
-    // again by the PDF exporter.
-    public ScanningContext Context { get; } = new(new GdiImageContext());
-    public List<ProcessedImage> Pages { get; } = new();
+    // Pages are plain JPEG byte arrays; no image objects or contexts are held by the job.
+    public List<ScannedPage> Pages { get; } = new();
     public string State = "scanning";
     public string? Error;
     public CancellationTokenSource? BatchCts;
@@ -552,10 +529,8 @@ sealed class ScanJob : IDisposable
     {
         lock (Gate)
         {
-            foreach (var page in Pages) page.Dispose();
             Pages.Clear();
             BatchCts?.Dispose();
-            Context.Dispose();
         }
     }
 }
