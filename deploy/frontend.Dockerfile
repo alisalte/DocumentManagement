@@ -29,12 +29,6 @@ COPY . .
 # The zip built in the scanagent stage (fresh, from the committed agent source) wins over any
 # locally built copy in public/downloads.
 COPY --from=scanagent-build /pkg/dms-scan-agent.zip public/downloads/dms-scan-agent.zip
-WORKDIR /app
-
-COPY package.json package-lock.json ./
-RUN npm ci --no-audit --no-fund
-
-COPY . .
 # Empty base URL: the bundle calls /api/... on whatever host serves it.
 ENV VITE_API_BASE_URL=""
 RUN npm run build
