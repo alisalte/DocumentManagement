@@ -31,10 +31,10 @@ if (!onlyInstance)
 }
 
 // WinExe has no console; keep a small log next to the exe for troubleshooting.
-var logPath = Path.Combine(
+var dataRoot = Path.Combine(
     Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData),
-    "DmsScanAgent",
-    "agent.log");
+    "DmsScanAgent");
+var logPath = Path.Combine(dataRoot, "agent.log");
 void Log(string message)
 {
     try
@@ -48,13 +48,35 @@ void Log(string message)
     }
 }
 
+// Every scanned page is written to disk as a plain JPEG right after the transfer:
+//   %LOCALAPPDATA%\DmsScanAgent\jobs\{jobId}\page-*.jpg
+// Previews and PDF export read those files back, so no GDI+/NAPS2 image objects are
+// ever kept alive — and the actual scanned files stay inspectable for troubleshooting.
+var jobsRoot = Path.Combine(dataRoot, "jobs");
+Directory.CreateDirectory(jobsRoot);
+// Clean up folders left behind by crashed/killed sessions (older than 24 hours).
+try
+{
+    foreach (var dir in Directory.GetDirectories(jobsRoot))
+    {
+        if (DateTime.UtcNow - Directory.GetLastWriteTimeUtc(dir) > TimeSpan.FromHours(24))
+        {
+            try { Directory.Delete(dir, true); } catch { /* in use or locked: skip */ }
+        }
+    }
+}
+catch (Exception error)
+{
+    Log($"stale job cleanup failed: {error.Message}");
+}
+
 var builder = WebApplication.CreateBuilder(args);
 builder.WebHost.ConfigureKestrel(options => options.ListenLocalhost(port));
 builder.Logging.SetMinimumLevel(LogLevel.Warning);
 
 var app = builder.Build();
 
-app.Lifetime.ApplicationStarted.Register(() => Log($"listening on http://127.0.0.1:{port} (agent v4, jpeg-pages)"));
+app.Lifetime.ApplicationStarted.Register(() => Log($"listening on http://127.0.0.1:{port} (agent v5, disk-pages)"));
 AppDomain.CurrentDomain.UnhandledException += (_, args) =>
     Log($"unhandled: {args.ExceptionObject}");
 
@@ -80,7 +102,7 @@ var jobs = new ConcurrentDictionary<string, ScanJob>();
 // One scanner batch at a time per machine; a second batch waits rather than fighting the driver.
 var scanLock = new SemaphoreSlim(1, 1);
 
-app.MapGet("/ping", () => Results.Json(new { name = "dms-scan-agent", version = 4 }));
+app.MapGet("/ping", () => Results.Json(new { name = "dms-scan-agent", version = 5 }));
 
 app.MapGet("/scanners", async () =>
 {
@@ -139,15 +161,15 @@ app.MapGet("/jobs/{id}/pages/{n}", (string id, int n, bool thumb) =>
     if (page == null) return Results.NotFound();
     try
     {
-        // Pages are stored as plain JPEG bytes from the moment they are scanned,
-        // so the full-size response needs no image processing at all.
+        // Pages live on disk as plain JPEG files from the moment they are scanned.
+        // Full-size response: just stream the file, no image processing at all.
         if (!thumb || page.Width <= 700)
         {
-            return Results.File(page.Jpeg, "image/jpeg");
+            return Results.File(page.FilePath, "image/jpeg");
         }
         // Thumbnail: decode the stored JPEG (always a valid RGB JPEG by construction)
         // and scale it down with plain GDI+.
-        using var source = new System.Drawing.Bitmap(new MemoryStream(page.Jpeg));
+        using var source = new System.Drawing.Bitmap(page.FilePath);
         var scale = 700.0 / source.Width;
         using var scaled = new System.Drawing.Bitmap(source,
             new System.Drawing.Size(700, (int)(source.Height * scale)));
@@ -176,10 +198,12 @@ app.MapPost("/jobs/{id}/pdf", (string id, PdfRequest request) =>
     }
     try
     {
-        // PDF export is pure byte plumbing: the pages' stored JPEGs go straight into
-        // SimplePdfWriter (DCTDecode). No NAPS2 rendering, no GDI+, no PdfSharp —
-        // nothing that can fail on a driver's pixel format.
-        var pages = selected.Select(p => new SimplePdfWriter.JpegPage(p.Jpeg, p.DpiX, p.DpiY)).ToList();
+        // PDF export is pure byte plumbing: read each page's JPEG file and embed the
+        // bytes with SimplePdfWriter (DCTDecode). No NAPS2 rendering, no GDI+, no
+        // PdfSharp — nothing that can fail on a driver's pixel format.
+        var pages = selected
+            .Select(p => new SimplePdfWriter.JpegPage(File.ReadAllBytes(p.FilePath), p.DpiX, p.DpiY))
+            .ToList();
         var bytes = SimplePdfWriter.BuildPdf(pages);
         return Results.File(bytes, "application/pdf", "scan.pdf");
     }
@@ -226,7 +250,7 @@ static ScanningContext NewContext() => new(new GdiImageContext());
 // range." Convert every scanned page to a plain RGB24 JPEG immediately, right after the
 // transfer. If a page cannot be converted, the scan fails here with a clear error instead
 // of poisoning the job and breaking previews/PDF later.
-ScannedPage NormalizeToPage(ScanningContext context, ProcessedImage image)
+ScannedPage NormalizeToPage(ScanningContext context, ProcessedImage image, string filePath)
 {
     try
     {
@@ -234,7 +258,7 @@ ScannedPage NormalizeToPage(ScanningContext context, ProcessedImage image)
         using var rgb = rendered.PixelFormat is ImagePixelFormat.RGB24 or ImagePixelFormat.ARGB32
             ? rendered
             : rendered.CopyWithPixelFormat(ImagePixelFormat.RGB24);
-        return ToScannedPage(rgb);
+        return ToScannedPage(rgb, filePath);
     }
     catch
     {
@@ -245,15 +269,17 @@ ScannedPage NormalizeToPage(ScanningContext context, ProcessedImage image)
         }
         Log("page needs raw bitwise conversion (GDI+ cannot render driver pixel format)");
         using var converted = CopyRawToRgb24(context.ImageContext, raw);
-        return ToScannedPage(converted);
+        return ToScannedPage(converted, filePath);
     }
 }
 
-static ScannedPage ToScannedPage(IMemoryImage rgb)
+static ScannedPage ToScannedPage(IMemoryImage rgb, string filePath)
 {
     using var jpeg = new MemoryStream();
     rgb.Save(jpeg, ImageFileFormat.Jpeg);
-    return new ScannedPage(jpeg.ToArray(), rgb.Width, rgb.Height,
+    // Persist the page immediately; the job only needs the file path plus metadata.
+    File.WriteAllBytes(filePath, jpeg.ToArray());
+    return new ScannedPage(filePath, rgb.Width, rgb.Height,
         rgb.HorizontalResolution, rgb.VerticalResolution);
 }
 
@@ -414,7 +440,8 @@ async Task RunBatch(ScanJob job, ScanRequest request)
 
                     await foreach (var image in controller.Scan(options, token))
                     {
-                        var safe = NormalizeToPage(context, image);
+                        var path = Path.Combine(job.Dir, $"page-{Guid.NewGuid():N}.jpg");
+                        var safe = NormalizeToPage(context, image, path);
                         image.Dispose();
                         job.Touch();
                         lock (job.Gate)
@@ -475,20 +502,29 @@ sealed record ScanRequest(string? DeviceId, string? Source, int? Dpi, string? Co
 
 sealed record PdfRequest(List<int> Pages);
 
-// A scanned page, stored as plain JPEG bytes plus its physical resolution. The job never
-// keeps NAPS2/GDI+ image objects, so previews and PDF export are pure byte operations.
-sealed record ScannedPage(byte[] Jpeg, int Width, int Height, double DpiX, double DpiY);
+// A scanned page: the path of its on-disk JPEG file plus dimensions/resolution metadata.
+// The job never keeps NAPS2/GDI+ image objects, so previews and PDF are pure file reads.
+sealed record ScannedPage(string FilePath, int Width, int Height, double DpiX, double DpiY);
 
 sealed class ScanJob : IDisposable
 {
     public string Id { get; } = Guid.NewGuid().ToString("N");
+    public string Dir { get; }
     public object Gate { get; } = new();
-    // Pages are plain JPEG byte arrays; no image objects or contexts are held by the job.
+    // Pages are JPEG files in Dir; no image objects or contexts are held by the job.
     public List<ScannedPage> Pages { get; } = new();
     public string State = "scanning";
     public string? Error;
     public CancellationTokenSource? BatchCts;
     private DateTime _lastTouched = DateTime.UtcNow;
+
+    public ScanJob()
+    {
+        Dir = Path.Combine(
+            Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData),
+            "DmsScanAgent", "jobs", Id);
+        Directory.CreateDirectory(Dir);
+    }
 
     public void Touch() => _lastTouched = DateTime.UtcNow;
 
@@ -532,5 +568,8 @@ sealed class ScanJob : IDisposable
             Pages.Clear();
             BatchCts?.Dispose();
         }
+        // Remove the session's JPEG folder; anything left over (e.g. after a crash)
+        // is cleaned up by the 24-hour sweep at the next agent start.
+        try { Directory.Delete(Dir, true); } catch { /* best-effort cleanup */ }
     }
 }

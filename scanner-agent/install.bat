@@ -51,8 +51,8 @@ if defined OK (
     rem Check the reported version so a stale agent can never pass as a successful install.
     set "VER=0"
     for /f %%v in ('powershell -NoProfile -Command "try { (Invoke-RestMethod -Uri http://127.0.0.1:18773/ping -TimeoutSec 3).version } catch { 0 }"') do set "VER=%%v"
-    if "!VER!"=="4" (
-        echo DMS Scan Agent v4 installed and running.
+    if "!VER!"=="5" (
+        echo DMS Scan Agent v5 installed and running.
         echo It will start automatically with Windows from now on.
     ) else (
         echo [ERROR] An OLD agent version ^(v!VER!^) is still running on this PC.
