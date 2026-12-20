@@ -138,7 +138,14 @@ public interface IStorageService
 
 /// <param name="UsedBytes">Sum of original files still on disk (committed, staged, quarantined, pending deletion).</param>
 /// <param name="QuotaBytes">Configured plan size; zero means unlimited.</param>
-public sealed record StorageUsage(long UsedBytes, long QuotaBytes);
+public sealed record StorageUsage(long UsedBytes, long QuotaBytes)
+{
+    /// <summary>Filesystem provider only: total bytes of the drive holding the objects root; zero when unknown.</summary>
+    public long TotalBytes { get; init; }
+
+    /// <summary>Filesystem provider only: bytes still free on that drive; zero when unknown.</summary>
+    public long FreeBytes { get; init; }
+}
 
 public readonly record struct ByteRange(long From, long? To);
 

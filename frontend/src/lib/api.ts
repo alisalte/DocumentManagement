@@ -1217,8 +1217,11 @@ export const api = {
 
   tags: (search: string) => request<Tag[]>(`/api/v1/tags${query({ search })}`),
 
-  /** Live original-file bytes versus the configured plan quota. */
-  storageUsage: () => request<{ usedBytes: number; quotaBytes: number }>('/api/v1/storage/usage'),
+  /** Live original-file bytes versus the configured plan quota, plus the hosting drive's real size and free space. */
+  storageUsage: () =>
+    request<{ usedBytes: number; quotaBytes: number; totalBytes?: number; freeBytes?: number }>(
+      '/api/v1/storage/usage',
+    ),
 
   /**
    * Streams the file with XMLHttpRequest rather than fetch, because only XHR reports upload

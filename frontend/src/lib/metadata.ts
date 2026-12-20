@@ -85,15 +85,31 @@ export function toSubmission(schema: DocumentTypeSchema, values: Metadata): Meta
   return result;
 }
 
-/** Starting values for a new document: the schema defaults. */
+/**
+ * Starting values for a new document: the schema defaults, with date fields on today.
+ * An explicit schema default always wins; an empty Date starts on the current day and an
+ * empty DateTime on the current moment, so «تاریخ سند» is prefilled for the filer.
+ */
 export function defaultsOf(schema: DocumentTypeSchema): Metadata {
   const values: Metadata = {};
   for (const field of schema.fields) {
-    if (field.isActive && field.defaultValue !== undefined && field.defaultValue !== null) {
+    if (!field.isActive) continue;
+    if (field.defaultValue !== undefined && field.defaultValue !== null) {
       values[field.code] = field.defaultValue;
+    } else if (field.type === 'Date') {
+      values[field.code] = todayIso();
+    } else if (field.type === 'DateTime') {
+      values[field.code] = new Date().toISOString();
     }
   }
   return values;
+}
+
+/** The local calendar day as yyyy-MM-dd (the ISO shape a Date field stores). */
+function todayIso(): string {
+  const now = new Date();
+  const pad = (value: number) => String(value).padStart(2, '0');
+  return `${now.getFullYear()}-${pad(now.getMonth() + 1)}-${pad(now.getDate())}`;
 }
 
 /** Checks the browser can make before asking the server: required fields and parseable dates. */

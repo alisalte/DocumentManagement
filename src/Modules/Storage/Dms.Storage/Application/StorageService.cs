@@ -243,7 +243,24 @@ public sealed class StorageService(
     public async Task<StorageUsage> GetUsageAsync(CancellationToken cancellationToken)
     {
         var used = await repository.SumLiveOriginalBytesAsync(cancellationToken);
-        return new StorageUsage(used, options.Value.QuotaBytes);
+        var usage = new StorageUsage(used, options.Value.QuotaBytes);
+        if (!options.Value.Provider.Equals("filesystem", StringComparison.OrdinalIgnoreCase))
+        {
+            return usage;
+        }
+
+        try
+        {
+            // The widget shows the real drive that holds the objects, not a fixed plan number.
+            var root = Path.GetFullPath(options.Value.FileSystem.RootPath);
+            var drive = new DriveInfo(Path.GetPathRoot(root) ?? root);
+            return usage with { TotalBytes = drive.TotalSize, FreeBytes = drive.AvailableFreeSpace };
+        }
+        catch (Exception exception) when (exception is IOException or UnauthorizedAccessException or ArgumentException)
+        {
+            logger.LogWarning(exception, "Could not read drive info for the storage root {RootPath}.", options.Value.FileSystem.RootPath);
+            return usage;
+        }
     }
 
     private async Task TryDeleteAsync(ObjectLocation location, CancellationToken cancellationToken)

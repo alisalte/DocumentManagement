@@ -163,7 +163,13 @@ public static class DocumentEndpoints
         endpoints.MapGet("/api/v1/storage/usage", async (IStorageService storage, CancellationToken ct) =>
             {
                 var usage = await storage.GetUsageAsync(ct);
-                return Results.Ok(new { usedBytes = usage.UsedBytes, quotaBytes = usage.QuotaBytes });
+                return Results.Ok(new
+                {
+                    usedBytes = usage.UsedBytes,
+                    quotaBytes = usage.QuotaBytes,
+                    totalBytes = usage.TotalBytes,
+                    freeBytes = usage.FreeBytes,
+                });
             })
             .WithTags("Documents")
             .RequireAuthorization()

@@ -177,8 +177,20 @@ function StorageWidget({ demo }: { demo?: boolean }) {
     retry: demo ? false : 1,
   });
 
-  const usedBytes = demo ? 0 : (usage.data?.usedBytes ?? 0);
-  const quotaBytes = demo ? 100 * 1024 * 1024 * 1024 : (usage.data?.quotaBytes ?? 0);
+  // The filesystem provider reports the real drive holding the objects; fall back to the
+  // configured plan quota (or the demo number) when drive info is unavailable.
+  const drive = !demo && (usage.data?.totalBytes ?? 0) > 0;
+  const usedBytes = demo
+    ? 0
+    : drive
+      ? usage.data!.totalBytes! - usage.data!.freeBytes!
+      : (usage.data?.usedBytes ?? 0);
+  const quotaBytes = demo
+    ? 100 * 1024 * 1024 * 1024
+    : drive
+      ? usage.data!.totalBytes!
+      : (usage.data?.quotaBytes ?? 0);
+  const freeBytes = drive ? usage.data!.freeBytes! : null;
   const pct =
     quotaBytes > 0 ? Math.min(100, Math.round((usedBytes / quotaBytes) * 1000) / 10) : 0;
   const loading = !demo && usage.isLoading && !usage.data;
@@ -223,6 +235,12 @@ function StorageWidget({ demo }: { demo?: boolean }) {
             <span className="font-semibold text-ink-900">{formatBytes(usedBytes)}</span>
             {' از '}
             {formatBytes(quotaBytes)}
+            {freeBytes !== null && (
+              <>
+                {' · آزاد: '}
+                <span className="font-semibold text-ink-900">{formatBytes(freeBytes)}</span>
+              </>
+            )}
           </>
         ) : (
           <>
