@@ -510,6 +510,13 @@ export interface SearchParams {
   pageSize?: number;
 }
 
+/** A typed condition on one metadata field, within one document type. */
+export interface MetadataCondition {
+  field: string;
+  op: 'eq' | 'gt' | 'gte' | 'lt' | 'lte' | 'contains';
+  value: unknown;
+}
+
 export type RenditionStatus = 'Pending' | 'Ready' | 'Failed' | 'NotSupported';
 
 export interface PreviewInfo {
@@ -1472,6 +1479,28 @@ export const api = {
   },
 
   search: (params: SearchParams) => request<SearchResult>(`/api/v1/search${query({ ...params })}`),
+
+  /**
+   * Search with typed conditions on individual metadata fields (POST /api/v1/search).
+   * Field codes only mean something within one document type, so a type is required.
+   */
+  searchAdvanced: (params: SearchParams, metadata: MetadataCondition[]) =>
+    request<SearchResult>('/api/v1/search', {
+      method: 'POST',
+      body: JSON.stringify({
+        q: params.q,
+        categoryId: params.categoryId ?? undefined,
+        documentTypeId: params.documentTypeId ?? undefined,
+        mimeType: params.mimeType ?? undefined,
+        tag: params.tag ?? undefined,
+        allVersions: params.allVersions ?? false,
+        metadata,
+        inFile: params.inFile ?? false,
+        fiscalYear: params.fiscalYear ?? undefined,
+        page: params.page,
+        pageSize: params.pageSize,
+      }),
+    }),
 
   preview: {
     /** Opens the viewer (audited once as DOCUMENT_VIEWED); the effective version by default. */
